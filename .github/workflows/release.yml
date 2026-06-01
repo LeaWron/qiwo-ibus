@@ -30,8 +30,7 @@ jobs:
             libnotify-dev \
             librime-dev \
             pkg-config \
-            python3 \
-            rime-data
+            python3
 
       - name: Check sync script syntax
         run: python3 -m py_compile qiwo_sync.py
