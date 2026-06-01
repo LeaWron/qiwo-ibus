@@ -33,6 +33,14 @@ endif(NOT DEFINED RIME_DATA_DIR)
 message(STATUS "Precompiler macro RIME_DATA_DIR is set to \"${RIME_DATA_DIR}\"")
 add_definitions(-DRIME_DATA_DIR="${RIME_DATA_DIR}")
 
+set(rime_data_install_dir "${RIME_DATA_DIR}")
+if(IS_ABSOLUTE "${rime_data_install_dir}")
+  file(RELATIVE_PATH rime_data_relative_dir "${CMAKE_INSTALL_PREFIX}" "${rime_data_install_dir}")
+  if(NOT rime_data_relative_dir MATCHES "^\\.\\.")
+    set(rime_data_install_dir "${rime_data_relative_dir}")
+  endif()
+endif()
+
 set(qiwo_sync_dir "${CMAKE_INSTALL_FULL_DATADIR}/qiwo")
 add_definitions(-DQIWO_SYNC_DIR="${qiwo_sync_dir}")
 
@@ -69,4 +77,4 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qiwo.xml" DESTINATION "${CMAKE_INSTAL
 install(TARGETS ibus-engine-rime DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/qiwo")
 install(DIRECTORY icons/ DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo/icons" FILES_MATCHING PATTERN "*.png")
 install(FILES qiwo_sync.py DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo")
-install(FILES ibus_rime.yaml DESTINATION "${RIME_DATA_DIR}")
+install(FILES ibus_rime.yaml DESTINATION "${rime_data_install_dir}")
