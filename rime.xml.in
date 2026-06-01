@@ -3,19 +3,19 @@
 <component>
 	<name>im.rime.Qiwo</name>
 	<description>Qiwo Component</description>
-	<exec>@CMAKE_INSTALL_FULL_LIBEXECDIR@/ibus-qiwo/ibus-engine-qiwo --ibus</exec>
+	<exec>@CMAKE_INSTALL_FULL_LIBEXECDIR@/qiwo/ibus-engine-rime</exec>
 	<version>1.0</version>
 	<author>Qiwo Authors</author>
 	<license>GPL</license>
 	<homepage>https://qiwo.im</homepage>
-	<textdomain>ibus-qiwo</textdomain>
+	<textdomain>qiwo</textdomain>
 	<engines>
 		<engine>
 			<name>qiwo</name>
 			<language>zh</language>
 			<license>GPL</license>
 			<author>Qiwo Authors</author>
-			<icon>@CMAKE_INSTALL_FULL_DATADIR@/ibus-qiwo/icons/qiwo.png</icon>
+			<icon>@CMAKE_INSTALL_FULL_DATADIR@/qiwo/icons/rime.png</icon>
 			<layout>default</layout>
 			<longname>齐我输入法</longname>
 			<description>Qiwo Input Method Engine</description>

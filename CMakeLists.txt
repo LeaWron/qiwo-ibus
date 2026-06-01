@@ -61,12 +61,12 @@ add_executable(ibus-engine-rime ${IBUS_RIME_SRC})
 target_link_libraries(ibus-engine-rime ${IBus_LIBRARIES} ${LIBNOTIFY_LIBRARIES} ${Rime_LIBRARIES} ${RIME_DEPS})
 
 configure_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/qiwo.xml.in"
+  "${CMAKE_CURRENT_SOURCE_DIR}/rime.xml.in"
   "${CMAKE_CURRENT_BINARY_DIR}/qiwo.xml"
   @ONLY)
 
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qiwo.xml" DESTINATION "${CMAKE_INSTALL_DATADIR}/ibus/component")
 install(TARGETS ibus-engine-rime DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/qiwo")
-install(DIRECTORY icons DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo/icons" FILES_MATCHING PATTERN "*.png")
+install(DIRECTORY icons/ DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo/icons" FILES_MATCHING PATTERN "*.png")
 install(FILES qiwo_sync.py DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo")
 install(FILES ibus_rime.yaml DESTINATION "${RIME_DATA_DIR}")

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            git \
+            libibus-1.0-dev \
+            libnotify-dev \
+            librime-dev \
+            pkg-config \
+            python3 \
+            rime-data
+
+      - name: Check sync script syntax
+        run: python3 -m py_compile qiwo_sync.py
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Package
+        run: |
+          version="$(git describe --tags --always)"
+          pkg_dir="$RUNNER_TEMP/qiwo-ibusr-$version"
+          cmake --install build --prefix "$pkg_dir/usr"
+          tar -czf "$RUNNER_TEMP/qiwo-ibusr-$version.tar.gz" -C "$RUNNER_TEMP" "qiwo-ibusr-$version"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: qiwo-ibusr-${{ github.sha }}
+          path: ${{ runner.temp }}/qiwo-ibusr-*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
