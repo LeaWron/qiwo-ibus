@@ -124,10 +124,17 @@ grep -Fq 'ibus_engine_commit_text((IBusEngine *)rime_engine, text)' "$engine_sou
   exit 1
 }
 
-grep -q 'auto_commit_spacing: true' "$config_file" || {
-  echo "ibus_rime.yaml does not document default-enabled input/auto_commit_spacing" >&2
+# 必须是 false：这是「没有保存过选择」的机器的起点，且它的优先级高于
+# rime_settings.c 里的 .auto_commit_spacing_enabled = FALSE。这里曾经是 true，
+# 静默盖过代码默认，使 Linux 上默认开启、而 Windows 上默认关闭。
+grep -q 'auto_commit_spacing: false' "$config_file" || {
+  echo "ibus_rime.yaml does not default input/auto_commit_spacing to off" >&2
   exit 1
 }
+if grep -Eq '^[[:space:]]*auto_commit_spacing:[[:space:]]*true' "$config_file"; then
+  echo "ibus_rime.yaml enables auto spacing by default; it is opt-in" >&2
+  exit 1
+fi
 
 grep -q 'input/auto_commit_spacing' "$install_doc" || {
   echo "INSTALL.md does not document input/auto_commit_spacing" >&2

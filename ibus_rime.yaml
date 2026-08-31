@@ -6,7 +6,14 @@ input:
   # Add spaces in committed mixed Han/Latin/digit text. This applies only to
   # final commit text; candidate, preedit, input code, dictionary, and learning
   # data are unchanged.
-  auto_commit_spacing: true
+  #
+  # Opt-in, and remembered per device: the switcher (F4) writes the choice to
+  # user.yaml's var/option/, which takes precedence over this key and is
+  # deliberately outside the WebDAV sync set. This must stay false — it is the
+  # value a machine with no saved choice starts from, and it used to be true,
+  # which silently overrode the code default and made the feature default-on on
+  # Linux while Windows had it off.
+  auto_commit_spacing: false
 
 # WebDAV sync configuration.
 # Linux uses the shared qiwo-rime-sync command from qiwo-sync-core.
