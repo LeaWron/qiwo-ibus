@@ -176,6 +176,27 @@ ibus-setup
 
 使用 IBus 快捷键 `Super + Space`（或你的自定义快捷键）切换输入法。
 
+### 从旧版本升级：`/usr/share/rime-data` 里的残留
+
+**旧版本把内置数据装进了发行版共用的 `/usr/share/rime-data`。** 共享层迁到
+`/usr/share/qiwo/rime-data` 之后，那批文件不会被覆盖也不会被删除。它们不影响齐我，
+但仍会被同机其他 Rime 前端（fcitx5-rime 等）读到。
+
+更要紧的是，当年安装时**覆盖过发行版自己的 14 个同名文件**——`essay.txt`（共享的
+二元语法模型）、`symbols.yaml`、`punctuation.yaml`、`key_bindings.yaml`、
+`luna_pinyin.dict.yaml`，以及 `bopomofo` / `cangjie5` / `stroke` / `radical_pinyin`
+各方案。删掉齐我装进去的文件并**不能**把这些恢复原样，需要重装发行版的数据包：
+
+```bash
+sudo apt install --reinstall librime-data   # Debian/Ubuntu
+sudo dnf reinstall rime-data                # Fedora/RHEL
+sudo pacman -S rime-data                    # Arch
+```
+
+只属于白霜、发行版没有的文件（`rime_frost*`、`moqi*`、`cn_dicts*/`、`lua/` 等）需要
+手工删除。`install-linux.sh` 检测到这种残留时会提示，但**不会自动删** —— 那是系统
+共享目录，且删除也恢复不了被覆盖的原件，该怎么处置由你决定。
+
 安装会把 `qiwo-rime-data` 子模块中的方案文件平铺安装到**齐我自己的**共享数据
 目录 `/usr/share/qiwo/rime-data/`，而不是发行版共用的 `/usr/share/rime-data/`。
 这样既不会改变同机其他 Rime 前端（fcitx5-rime 等）看到的数据，也不会被发行版

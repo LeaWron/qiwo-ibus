@@ -317,6 +317,44 @@ if [[ ! -f "$rime_data_dir/lua/corrector.lua" ]]; then
   exit 1
 fi
 
+# 旧版本把内置数据装进发行版共用的 /usr/share/rime-data。共享层迁到齐我自己
+# 的目录之后，那批文件不会被覆盖也不会被删掉，而且它们当年**覆盖过发行版自己
+# 的 14 个同名文件**（essay.txt、symbols.yaml、punctuation.yaml、
+# luna_pinyin.dict.yaml，以及 bopomofo / cangjie5 / stroke 各方案），同机其他
+# Rime 前端从那以后一直在用白霜的版本。
+#
+# 这里只检测并提示，不自动删除：这是系统共享目录，而且删掉齐我装进去的文件也
+# 恢复不了被覆盖的发行版原件——那要重装发行版的数据包。该怎么处置是使用者的
+# 决定，不是安装脚本的。
+legacy_data_dir=""
+for candidate in /usr/share/rime-data /usr/local/share/rime-data /usr/share/rime/data; do
+  if [[ -f "$candidate/rime_frost.schema.yaml" && "$candidate" != "$rime_data_dir" ]]; then
+    legacy_data_dir="$candidate"
+    break
+  fi
+done
+if [[ -n "$legacy_data_dir" ]]; then
+  cat >&2 <<LEGACY_EOF
+
+WARNING: 检测到旧版本装在发行版共用目录里的内置数据：
+  ${legacy_data_dir}
+
+齐我现在把共享数据装在 ${rime_data_dir}，不再动这个目录。旧文件不影响齐我，
+但它们仍会被同机其他 Rime 前端（fcitx5-rime 等）读到；当年安装时还覆盖过
+发行版自己的 essay.txt / symbols.yaml / punctuation.yaml /
+luna_pinyin.dict.yaml 以及 bopomofo / cangjie5 / stroke 等方案文件。
+
+要恢复发行版原样，重装数据包即可（会覆盖回官方版本）：
+  Debian/Ubuntu:  sudo apt install --reinstall librime-data
+  Fedora/RHEL:    sudo dnf reinstall rime-data
+  Arch:           sudo pacman -S rime-data
+
+只属于白霜、发行版没有的文件（rime_frost*、moqi*、cn_dicts*/ 等）需要手工删：
+  ls ${legacy_data_dir}/rime_frost* ${legacy_data_dir}/cn_dicts* 2>/dev/null
+
+LEGACY_EOF
+fi
+
 if [[ $skip_ibus_restart -eq 0 ]]; then
   if command -v ibus >/dev/null 2>&1; then
     ibus restart || echo "WARNING: failed to restart IBus; restart it manually." >&2

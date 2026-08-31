@@ -97,3 +97,21 @@ for expected in \
     exit 1
   fi
 done
+
+# 迁移到自己的共享目录之后，旧版装在发行版共用目录里的那批文件不会被覆盖也
+# 不会被删——而且当年装的时候覆盖过发行版自己的 essay.txt / symbols.yaml /
+# punctuation.yaml / luna_pinyin.dict.yaml 与 bopomofo/cangjie5/stroke 等 14 个
+# 同名文件，同机其他 Rime 前端一直在用白霜的版本。安装脚本必须提示这件事。
+if ! grep -qF -- '/usr/share/rime-data' <<<"$script_text"; then
+  echo "install-linux.sh does not detect the legacy shared-data install" >&2
+  exit 1
+fi
+if ! grep -qF -- 'reinstall librime-data' <<<"$script_text"; then
+  echo "install-linux.sh does not tell users how to restore the distro data package" >&2
+  exit 1
+fi
+# 只提示、不自动删：这是系统共享目录，删掉也恢复不了被覆盖的发行版原件
+if grep -qE 'rm -rf .*(/usr/share/rime-data|legacy_data_dir)' <<<"$script_text"; then
+  echo "install-linux.sh must not delete from the distro shared data dir" >&2
+  exit 1
+fi
