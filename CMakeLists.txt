@@ -12,7 +12,11 @@ set(QIWO_INPUT_FORMAT_CORE_DIR "" CACHE PATH "Path to qiwo-input-format-core sou
 include(GNUInstallDirs)
 include(CTest)
 
-set(CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
+# 曾经是 set(CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)，唯一的用途是
+# cmake/FindRimeData.cmake——探测发行版共用的 rime-data 目录。共享层改由
+# 齐我自己分发（QIWO_RIME_DATA_DIR）之后不再需要探测，模块与路径一并删除。
+# find_package(Rime) 走的是 librime-dev 装的 /usr/share/cmake/rime/RimeConfig.cmake
+# （CONFIG 模式），不经过 CMAKE_MODULE_PATH。
 
 include(${CMAKE_ROOT}/Modules/FindPkgConfig.cmake)
 pkg_check_modules(IBus REQUIRED ibus-1.0)

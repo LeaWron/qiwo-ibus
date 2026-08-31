@@ -62,7 +62,10 @@ if grep -q 'submodule update --init --recursive 2>/dev/null || true' "$root/Make
   exit 1
 fi
 
-grep -Fq 'EXISTS "${_RIME_DATA_DIR}/default.yaml"' "$root/cmake/FindRimeData.cmake" || {
-  echo "FindRimeData.cmake should require default.yaml in the selected Rime data directory" >&2
+# 曾经断言 cmake/FindRimeData.cmake 要求目标目录里有 default.yaml。共享层改由
+# 齐我自己分发之后不再探测发行版的 rime-data，那个模块已删；改为反向断言，
+# 防止探测逻辑被重新引入。
+if [[ -e "$root/cmake/FindRimeData.cmake" ]]; then
+  echo "FindRimeData.cmake is back; the shared data layer is Qiwo's own now" >&2
   exit 1
-}
+fi
