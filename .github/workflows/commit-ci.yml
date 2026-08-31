@@ -24,6 +24,17 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
+      # CMake 会分别 cargo build qiwo-sync-core 与 qiwo-input-format-core；
+      # 不缓存的话每次都从零编译整棵依赖树（实测 Build 114s + Test 45s 里
+      # 很大一部分是这个）。
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            qiwo-sync-core
+            qiwo-input-format-core
+          shared-key: qiwo-cores-linux
+
       - name: Configure build
         run: |
           mkdir -p build

@@ -32,6 +32,14 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            qiwo-sync-core
+            qiwo-input-format-core
+          shared-key: qiwo-cores-linux
+
       - name: Configure build
         run: |
           mkdir -p build
