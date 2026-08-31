@@ -51,10 +51,10 @@ endif(NOT DEFINED RIME_DATA_DIR)
 message(STATUS "Precompiler macro RIME_DATA_DIR is set to \"${RIME_DATA_DIR}\"")
 add_definitions(-DRIME_DATA_DIR="${RIME_DATA_DIR}")
 
-set(QIWO_RIME_FROST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/rime-frost")
+set(QIWO_RIME_FROST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qiwo-rime-data")
 if(NOT EXISTS "${QIWO_RIME_FROST_DIR}/rime_frost.schema.yaml")
   message(FATAL_ERROR
-    "rime-frost submodule is not initialized. Run: git submodule update --init --recursive")
+    "qiwo-rime-data submodule is not initialized. Run: git submodule update --init --recursive")
 endif()
 
 set(qiwo_sync_dir "${CMAKE_INSTALL_FULL_DATADIR}/qiwo")
@@ -267,7 +267,6 @@ set(IBUS_RIME_SRC
   rime_engine.c
   rime_main.c
   rime_settings.c
-  qiwo_rime_default_config.c
   qiwo_webdav_config.c
   qiwo_sync_command.c
   qiwo_sync_ipc.c
@@ -364,12 +363,4 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(test_rime_settings ${LIBSECRET_LIBRARIES})
   add_test(NAME rime_settings COMMAND test_rime_settings)
-
-  add_executable(test_qiwo_rime_default_config
-    tests/test_qiwo_rime_default_config.c
-    qiwo_rime_default_config.c)
-  target_include_directories(test_qiwo_rime_default_config PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}")
-  target_link_libraries(test_qiwo_rime_default_config ${LIBSECRET_LIBRARIES})
-  add_test(NAME qiwo_rime_default_config COMMAND test_qiwo_rime_default_config)
 endif()

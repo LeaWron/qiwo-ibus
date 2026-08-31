@@ -15,7 +15,6 @@
 #include <rime_api.h>
 #include "rime_engine.h"
 #include "rime_settings.h"
-#include "qiwo_rime_default_config.h"
 #include "qiwo_sync_command.h"
 #include "qiwo_sync_ipc.h"
 #include "qiwo_webdav_config.h"
@@ -76,15 +75,20 @@ static void fill_traits(RimeTraits *traits) {
 void ibus_rime_start(gboolean full_check) {
   char user_data_dir[512] = {0};
   get_ibus_rime_user_data_dir(user_data_dir);
-  if (!g_file_test(user_data_dir, G_FILE_TEST_IS_DIR)) {
+  /* Qiwo's schema list, switcher hotkey and auto_commit_spacing switch used to
+     be spliced into the user's default.custom.yaml here. That destroyed
+     hand-edited configs: a file starting with `patch: # comment` did not match
+     the anchor, so a second top-level `patch:` key was appended and yaml-cpp
+     kept only the last one, discarding the user's schema_list. The settings now
+     ship in the bundled data (qiwo-rime-data), which is Rime's own layering:
+     the distributed layer supplies defaults, the user overrides them in their
+     own *.custom.yaml, and we never write to files we do not own.
+
+     A freshly created user directory still forces a full deployment, which is
+     what the removed "did we just create the config" flag used to signal. */
+  const gboolean first_run = !g_file_test(user_data_dir, G_FILE_TEST_IS_DIR);
+  if (first_run) {
     g_mkdir_with_parents(user_data_dir, 0700);
-  }
-  gboolean default_config_created = FALSE;
-  g_autoptr(GError) default_config_error = NULL;
-  if (!qiwo_rime_default_config_ensure(user_data_dir, &default_config_created,
-                                       &default_config_error)) {
-    g_warning("error ensuring Qiwo default Rime schema: %s",
-              default_config_error ? default_config_error->message : "unknown");
   }
 
   RIME_STRUCT(RimeTraits, ibus_rime_traits);
@@ -92,7 +96,7 @@ void ibus_rime_start(gboolean full_check) {
   ibus_rime_traits.user_data_dir = user_data_dir;
 
   rime_api->initialize(&ibus_rime_traits);
-  if (rime_api->start_maintenance((Bool)(full_check || default_config_created))) {
+  if (rime_api->start_maintenance((Bool)(full_check || first_run))) {
     // update frontend config
     rime_api->deploy_config_file("ibus_rime.yaml", "config_version");
   }
@@ -186,14 +190,39 @@ static void qiwo_ensure_installation_yaml(const char* user_data_dir,
   snprintf(file_path, sizeof(file_path), "%s/installation.yaml",
            user_data_dir);
 
+  /* Whitelist, matching installation::safe_device_id in qiwo-sync-core and
+     QiwoSync.safeDeviceId in qiwo-android. The id becomes a directory name
+     under sync/, a WebDAV path segment, and the value of a double-quoted YAML
+     scalar below — the old blacklist replaced only space/colon/slashes and let
+     a quote through, which produced `installation_id: "my"device"` and stopped
+     Rime deploying with nothing pointing at the cause. */
   char safe_id[256] = {0};
-  const char* src = device_id;
   char* dst = safe_id;
-  while (*src && (size_t)(dst - safe_id) < sizeof(safe_id) - 1) {
+  for (const char* src = device_id; *src; src++) {
     char c = g_ascii_tolower(*src);
-    if (c == ' ' || c == ':' || c == '\\' || c == '/') c = '-';
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' ||
+          c == '_' || c == '-')) {
+      c = '-';
+    }
+    if (c == '-' && dst > safe_id && dst[-1] == '-') {
+      continue; /* collapse runs of the replacement character */
+    }
+    if ((size_t)(dst - safe_id) >= sizeof(safe_id) - 1) {
+      break;
+    }
     *dst++ = c;
-    src++;
+  }
+  while (dst > safe_id && dst[-1] == '-') {
+    *--dst = '\0'; /* trim trailing */
+  }
+  const char* trimmed = safe_id;
+  while (*trimmed == '-') {
+    trimmed++; /* trim leading */
+  }
+  if (*trimmed == '\0') {
+    g_strlcpy(safe_id, "unknown", sizeof(safe_id));
+  } else if (trimmed != safe_id) {
+    memmove(safe_id, trimmed, strlen(trimmed) + 1);
   }
 
   // Ensure sync/ export dir exists

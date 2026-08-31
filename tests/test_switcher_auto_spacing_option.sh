@@ -29,35 +29,43 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-default_config_source = read(root / "qiwo_rime_default_config.c")
-sync_frost_source = read(root / "qiwo-sync-core" / "qiwo-sync" / "src" / "frost_init.rs")
 settings_header = read(root / "rime_settings.h")
 settings_source = read(root / "rime_settings.c")
 engine_source = read(root / "rime_engine.c")
+main_source = read(root / "rime_main.c")
 cmake_source = read(root / "CMakeLists.txt")
 
-for source, label in [
-    (default_config_source, "Linux default config"),
-    (sync_frost_source, "sync-core frost init"),
-]:
-    require_contains(source, "switcher/hotkeys/@next: F4", label)
-    require_contains(source, "switcher/save_options/@next: auto_commit_spacing", label)
-    require_contains(source, "rime_frost.custom.yaml", label)
-    require_contains(source, "switches/@next", label)
-    require_contains(source, "auto_commit_spacing", label)
-    require_contains(source, "关闭中英数字自动空格", label)
-    require_contains(source, "开启中英数字自动空格", label)
+# The switcher hotkey and the auto_commit_spacing switch ship in the bundled
+# data. They used to be spliced into the user's default.custom.yaml, which
+# destroyed hand-edited configs: a file starting with `patch: # comment` did not
+# match the anchor, so a second top-level `patch:` key was appended and yaml-cpp
+# kept only the last one, discarding the user's schema_list.
+if (root / "qiwo_rime_default_config.c").exists():
+    fail("qiwo_rime_default_config.c is back; settings belong to the bundled data")
+require_not_contains(main_source, "qiwo_rime_default_config",
+                     "startup must not write to the user's config")
+require_not_contains(cmake_source, "qiwo_rime_default_config",
+                     "build must not include the removed splicer")
 
-require_not_contains(
-    default_config_source,
-    "rime-frost/default.yaml",
-    "Linux default config must not patch bundled rime-frost in place",
-)
-require_not_contains(
-    sync_frost_source,
-    "switcher/save_options does not include auto_commit_spacing",
-    "sync-core must not test or require modified rime-frost source schemas",
-)
+frost_default = read(root / "qiwo-rime-data" / "default.yaml")
+require_contains(frost_default, "- F4",
+                 "bundled default.yaml adds the F4 switcher hotkey")
+require_contains(frost_default, "- auto_commit_spacing",
+                 "bundled default.yaml persists the auto spacing option")
+frost_schema = read(root / "qiwo-rime-data" / "rime_frost.schema.yaml")
+require_contains(frost_schema, "- name: auto_commit_spacing",
+                 "bundled schema declares the auto spacing switch")
+require_contains(frost_schema, "关闭中英数字自动空格",
+                 "switch keeps its Chinese state labels")
+require_contains(frost_schema, "开启中英数字自动空格",
+                 "switch keeps its Chinese state labels")
+
+# Auto spacing is opt-in and remembered per device, so a machine with no saved
+# choice must start with it off.
+require_contains(settings_source, ".auto_commit_spacing_enabled = FALSE,",
+                 "auto spacing defaults to off")
+require_not_contains(settings_source, ".auto_commit_spacing_enabled = TRUE,",
+                     "auto spacing must not default to on")
 
 if "ibus_rime_get_initial_auto_commit_spacing_option" not in settings_header:
     fail("rime_settings.h does not declare the auto_commit_spacing option helper")
@@ -83,8 +91,14 @@ if "IBUS_RELEASE_MASK | IBUS_CONTROL_MASK | IBUS_MOD1_MASK" not in engine_source
     fail("rime_engine.c direct input fallback is missing conservative modifier guards")
 if "g_strcmp0(formatted_text, direct_text)" not in engine_source:
     fail("rime_engine.c direct input fallback must only eat changed formatted text")
-if "size.uint64Value > 0" in default_config_source or "meta.len() > 0" in sync_frost_source:
-    fail("custom.yaml initialization still skips non-empty existing files")
 if "switcher_auto_spacing_option" not in cmake_source:
     fail("CMakeLists.txt does not register the switcher auto spacing smoke test")
+
+# The device id lands in a sync/ directory name, a WebDAV path segment and a
+# double-quoted YAML scalar, so it is whitelisted the same way as in
+# qiwo-sync-core and qiwo-android.
+require_contains(main_source, "c == '.' ||",
+                 "installation_id sanitiser keeps the shared whitelist")
+require_not_contains(main_source, "if (c == ' ' || c == ':' || c == '\\\\' || c == '/') c = '-';",
+                     "installation_id sanitiser must not use the old blacklist")
 PY

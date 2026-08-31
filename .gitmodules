@@ -4,13 +4,14 @@
 [submodule "plum"]
 	path = plum
 	url = https://github.com/rime/plum.git
-[submodule "rime-frost"]
-	path = rime-frost
-	url = https://github.com/gaboolic/rime-frost.git
 [submodule "qiwo-sync-core"]
 	path = qiwo-sync-core
 	url = https://github.com/LeaWron/qiwo-sync-core.git
 [submodule "qiwo-input-format-core"]
 	path = qiwo-input-format-core
 	url = https://github.com/LeaWron/qiwo-input-format-core.git
+	branch = main
+[submodule "qiwo-rime-data"]
+	path = qiwo-rime-data
+	url = https://github.com/LeaWron/qiwo-rime-data.git
 	branch = main

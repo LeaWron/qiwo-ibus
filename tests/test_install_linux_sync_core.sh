@@ -33,8 +33,8 @@ if ! grep -q 'git -C "$script_dir" submodule update --init --recursive "$name"' 
   exit 1
 fi
 
-if ! grep -q '"rime-frost"' <<<"$script_text"; then
-  echo "install-linux.sh does not require the rime-frost submodule" >&2
+if ! grep -q '"qiwo-rime-data"' <<<"$script_text"; then
+  echo "install-linux.sh does not require the qiwo-rime-data submodule" >&2
   exit 1
 fi
 
@@ -43,8 +43,8 @@ if ! grep -q '"qiwo-sync-core"' <<<"$script_text"; then
   exit 1
 fi
 
-if ! grep -q 'git submodule update --init --recursive rime-frost' <<<"$script_text"; then
-  echo "install-linux.sh does not give a targeted rime-frost submodule hint" >&2
+if ! grep -q 'git submodule update --init --recursive qiwo-rime-data' <<<"$script_text"; then
+  echo "install-linux.sh does not give a targeted qiwo-rime-data submodule hint" >&2
   exit 1
 fi
 

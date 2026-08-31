@@ -104,7 +104,7 @@ fi
 
 need_git=0
 if [[ -f "$script_dir/.gitmodules" ]]; then
-  if [[ ! -e "$script_dir/rime-frost/rime_frost.schema.yaml" ]]; then
+  if [[ ! -e "$script_dir/qiwo-rime-data/rime_frost.schema.yaml" ]]; then
     need_git=1
   fi
   if [[ -z "$sync_bin" && -z "$sync_core_dir" &&
@@ -154,9 +154,9 @@ ensure_required_submodule() {
 
 ensure_rime_frost() {
   ensure_required_submodule \
-    "rime-frost" \
-    "rime-frost/rime_frost.schema.yaml" \
-    "Run git submodule update --init --recursive rime-frost, or clone with --recursive."
+    "qiwo-rime-data" \
+    "qiwo-rime-data/rime_frost.schema.yaml" \
+    "Run git submodule update --init --recursive qiwo-rime-data, or clone with --recursive."
 }
 
 ensure_sync_core_source() {
@@ -367,9 +367,9 @@ if ! grep -Eq 'init-frost|sync-user-dict' <<<"$sync_help"; then
   exit 1
 fi
 if [[ ! -f "$rime_frost_schema_file" ]]; then
-  echo "ERROR: rime-frost schema was not installed: $rime_frost_schema_file" >&2
-  echo "Make sure the rime-frost submodule is initialized:" >&2
-  echo "  git submodule update --init --recursive rime-frost" >&2
+  echo "ERROR: bundled schema was not installed: $rime_frost_schema_file" >&2
+  echo "Make sure the qiwo-rime-data submodule is initialized:" >&2
+  echo "  git submodule update --init --recursive qiwo-rime-data" >&2
   exit 1
 fi
 

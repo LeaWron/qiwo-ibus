@@ -82,8 +82,10 @@ grep -q 'auto_commit_spacing_enabled' "$settings_header" || {
   exit 1
 }
 
-grep -q 'auto_commit_spacing_enabled = TRUE' "$settings_source" || {
-  echo "auto commit spacing does not default to enabled" >&2
+# Auto spacing is opt-in and remembered per device, so a machine with no saved
+# choice must start with it off.
+grep -q 'auto_commit_spacing_enabled = FALSE' "$settings_source" || {
+  echo "auto commit spacing does not default to disabled" >&2
   exit 1
 }
 

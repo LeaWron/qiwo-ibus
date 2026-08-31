@@ -76,14 +76,14 @@ cd qiwo-ibusr
 
 `install-linux.sh` 会在需要时自动初始化必需子模块：
 
-- `rime-frost`：默认输入方案资源
+- `qiwo-rime-data`：默认输入方案与词库（rime-frost 的 Qiwo 修改版）
 - `qiwo-sync-core`：共享 WebDAV 同步命令
 - `qiwo-input-format-core`：共享提交文本格式化库
 
 如果要手动初始化 `qiwo-ibusr` 内部子模块，只需要拉这三个：
 
 ```bash
-git submodule update --init --recursive rime-frost qiwo-sync-core qiwo-input-format-core
+git submodule update --init --recursive qiwo-rime-data qiwo-sync-core qiwo-input-format-core
 ```
 
 > 注意：librime 和 plum 子模块仅用于参考，编译时使用系统中已安装的 `librime-dev`。
@@ -122,7 +122,7 @@ cd qiwo-ibusr
 
 ```bash
 cd qiwo-ibusr
-git submodule update --init --recursive rime-frost qiwo-sync-core
+git submodule update --init --recursive qiwo-rime-data qiwo-sync-core
 
 # 配置（默认安装到 /usr）
 mkdir -p build && cd build
@@ -149,7 +149,7 @@ sudo make install
 /usr/share/applications/qiwo-webdav-settings.desktop  # 桌面菜单入口
 /usr/share/ibus/component/qiwo.xml       # IBus 组件注册文件
 /usr/share/rime-data/ibus_rime.yaml      # 默认 UI 配置文件
-/usr/share/rime-data/rime_frost.schema.yaml  # rime-frost 方案文件
+/usr/share/rime-data/rime_frost.schema.yaml  # 分发的方案文件
 ```
 
 ## 启用输入法
@@ -174,19 +174,19 @@ ibus-setup
 
 使用 IBus 快捷键 `Super + Space`（或你的自定义快捷键）切换输入法。
 
-安装会把 `rime-frost` 子模块中的方案文件安装到系统 Rime 数据目录。首次启动时，如果 `~/.config/ibus/rime/default.custom.yaml` 不存在或为空，齐我会自动生成默认方案配置，使用 `rime_frost`：
+安装会把 `qiwo-rime-data` 子模块中的方案文件平铺安装到系统 Rime 数据目录。
+方案列表、`F4` 方案选单热键与 `中英数字自动空格` 开关都随这份分发数据一起提供，
+**齐我不会创建或修改你的 `default.custom.yaml`**——那是你的文件，你在其中写的
+任何 patch 都会照 Rime 的规则覆盖分发层的默认值。
 
-```yaml
-patch:
-  schema_list:
-    - schema: rime_frost
-  switcher/hotkeys/@next: F4
-  switcher/save_options/@next: auto_commit_spacing
-```
+（早期版本会往 `default.custom.yaml` 里拼接这些设置。那套做法在文件被手工编辑过时
+会出错：例如首行写成 `patch: # 我的配置`，拼接找不到锚点就会再追加一个顶层
+`patch:` 键，而 yaml-cpp 只取最后一个，你原有的 `schema_list` 会被静默丢弃。）
 
-齐我不会修改 `rime-frost` 子模块本身。`中英数字自动空格` 的 Rime 方案选单入口由齐我生成的 `rime_frost*.custom.yaml` 注入，真正的提交文本格式化由 `qiwo-input-format-core` 执行。
-
-已有的非空 `default.custom.yaml` / `rime_frost*.custom.yaml` 不会被覆盖；齐我只会补齐缺失的 `Ctrl + \`` / `F4` 方案选单和 `中英数字自动空格` 开关 patch。
+`中英数字自动空格` **默认关闭**，从方案选单打开后状态会被记住（写入
+`~/.config/ibus/rime/user.yaml` 的 `var/option/`）。该状态是**本机设置，不参与
+WebDAV 同步**——在一台机器上打开不会影响其他设备。真正的提交文本格式化由
+`qiwo-input-format-core` 执行。
 
 如果列表里没有「齐我输入法」，先确认 IBus component 已安装并重启 IBus：
 
@@ -315,15 +315,14 @@ qiwo-rime-sync <mode> [options]
   sync                    双向同步（默认）
   push                    仅上传本地文件到远程
   pull                    仅从远程下载文件
-  init-frost              初始化/更新 rime-frost 方案文件
+  init-frost              自检共享数据目录是否完整
   sync-user-dict          仅同步 Rime 用户词典快照
 
 选项:
   --rime-user-dir <dir>   Rime 用户数据目录（必填）
   --remote-url <url>      完整 WebDAV 远端目录 URL（必填）
   --username <name>       WebDAV Basic Auth 用户名
-  --password <pw>         WebDAV 密码（不推荐在命令行中明文传递）
-  --password-env <var>    从环境变量读取密码（推荐）
+  --password-env <var>    从环境变量读取密码
   --device-id <id>        设备标识（默认使用主机名）
   --json                  以 JSON 格式输出结果
 ```

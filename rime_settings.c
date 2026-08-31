@@ -21,7 +21,11 @@ static struct IBusRimeSettings ibus_rime_settings_default = {
   .lookup_table_orientation = IBUS_ORIENTATION_SYSTEM,
   .color_scheme = NULL,
   .auto_sync_interval_seconds = 0,
-  .auto_commit_spacing_enabled = TRUE,
+  /* Auto spacing is opt-in and remembered per device: the switcher writes the
+     choice to user.yaml's var/option/, which is deliberately outside the WebDAV
+     sync set. A machine with no saved choice must therefore start with it off,
+     matching the schema switch's own initial state. */
+  .auto_commit_spacing_enabled = FALSE,
 };
 
 struct IBusRimeSettings g_ibus_rime_settings;
