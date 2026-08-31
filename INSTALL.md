@@ -20,7 +20,7 @@
 ```bash
 sudo apt install \
   ibus libibus-1.0-dev \
-  librime-dev librime-data \
+  librime-dev \
   libnotify-dev libgtk-3-dev libsecret-1-dev \
   cmake make gcc pkg-config cargo rustc
 ```
@@ -30,7 +30,7 @@ sudo apt install \
 ```bash
 sudo dnf install \
   ibus ibus-devel \
-  librime librime-devel rime-data \
+  librime librime-devel \
   libnotify-devel gtk3-devel libsecret-devel \
   cmake make gcc pkg-config cargo rust
 ```
@@ -40,7 +40,7 @@ sudo dnf install \
 ```bash
 sudo pacman -S \
   ibus \
-  librime rime-data \
+  librime \
   libnotify gtk3 libsecret \
   cmake make gcc pkgconf rust
 ```
@@ -50,7 +50,7 @@ sudo pacman -S \
 ```bash
 sudo zypper install \
   ibus ibus-devel \
-  librime-devel rime-data \
+  librime-devel \
   libnotify-devel gtk3-devel libsecret-devel \
   cmake make gcc pkg-config cargo rust
 ```
@@ -105,8 +105,8 @@ cd qiwo-ibusr
 # 指定安装前缀
 ./install-linux.sh --prefix /usr/local
 
-# CMake 找不到 Rime 数据目录时手动指定，目录中需要有 default.yaml
-./install-linux.sh --rime-data-dir /usr/share/rime-data
+# 改变内置 Rime 数据的安装位置（默认 PREFIX/share/qiwo/rime-data）
+./install-linux.sh --rime-data-dir /opt/qiwo/rime-data
 
 # 可选：指定其他 qiwo-sync-core 源码目录构建共享同步命令
 ./install-linux.sh --sync-core-dir ../qiwo-sync-core
@@ -148,8 +148,10 @@ sudo make install
 /usr/share/qiwo/icons/                   # 图标文件
 /usr/share/applications/qiwo-webdav-settings.desktop  # 桌面菜单入口
 /usr/share/ibus/component/qiwo.xml       # IBus 组件注册文件
-/usr/share/rime-data/ibus_rime.yaml      # 默认 UI 配置文件
-/usr/share/rime-data/rime_frost.schema.yaml  # 分发的方案文件
+/usr/share/qiwo/rime-data/               # 内置 Rime 共享数据（齐我独有，不与发行版共用）
+/usr/share/qiwo/rime-data/default.yaml   # 方案列表、F4 热键、switcher/save_options
+/usr/share/qiwo/rime-data/ibus_rime.yaml # 默认 UI 配置文件
+/usr/share/qiwo/rime-data/lua/           # 各方案引用的 31 个 lua 脚本
 ```
 
 ## 启用输入法
@@ -174,7 +176,10 @@ ibus-setup
 
 使用 IBus 快捷键 `Super + Space`（或你的自定义快捷键）切换输入法。
 
-安装会把 `qiwo-rime-data` 子模块中的方案文件平铺安装到系统 Rime 数据目录。
+安装会把 `qiwo-rime-data` 子模块中的方案文件平铺安装到**齐我自己的**共享数据
+目录 `/usr/share/qiwo/rime-data/`，而不是发行版共用的 `/usr/share/rime-data/`。
+这样既不会改变同机其他 Rime 前端（fcitx5-rime 等）看到的数据，也不会被发行版
+更新 rime-data 时覆盖。
 方案列表、`F4` 方案选单热键与 `中英数字自动空格` 开关都随这份分发数据一起提供，
 **齐我不会创建或修改你的 `default.custom.yaml`**——那是你的文件，你在其中写的
 任何 patch 都会照 Rime 的规则覆盖分发层的默认值。
@@ -332,7 +337,7 @@ qiwo-rime-sync <mode> [options]
 | 内容 | 路径 |
 |------|------|
 | Rime 用户配置 | `~/.config/ibus/rime/` |
-| Rime 共享数据 | `/usr/share/rime-data/` |
+| Rime 共享数据 | `/usr/share/qiwo/rime-data/` |
 | 同步清单 | `~/.config/ibus/rime/.qiwo-sync/manifest.json` |
 | 冲突备份 | `~/.config/ibus/rime/.qiwo-sync/backups/` |
 | WebDAV 图形配置 | `~/.config/qiwo/webdav.conf` |

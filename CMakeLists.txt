@@ -45,11 +45,25 @@ if(Rime_FOUND)
   include_directories(${Rime_INCLUDE_DIR})
 endif(Rime_FOUND)
 
-if(NOT DEFINED RIME_DATA_DIR)
-  find_package(RimeData REQUIRED)
-endif(NOT DEFINED RIME_DATA_DIR)
-message(STATUS "Precompiler macro RIME_DATA_DIR is set to \"${RIME_DATA_DIR}\"")
-add_definitions(-DRIME_DATA_DIR="${RIME_DATA_DIR}")
+# Qiwo 自带完整的 Rime 数据（qiwo-rime-data：方案、词典、43 个 opencc 文件、
+# lua），所以共享层用自己的目录，而不是借发行版共用的 /usr/share/rime-data。
+#
+# 借共享目录有两个绕不开的问题：
+#   1. 往那里装东西会改变同机其他 Rime 前端（fcitx5-rime 等）看到的数据。
+#      正因如此 default.yaml 一直被 EXCLUDE 掉（3f5150f），于是 Qiwo 的
+#      schema_list、switcher 的 F4 热键、save_options 三样全都装不进去——
+#      auto_commit_spacing 的状态在 Linux 上因此从来没被记住过，而
+#      357777f 又把原先往用户 default.custom.yaml 写这些设置的代码删了，
+#      理由是「设置随数据分发」——对 Windows 成立，对这里不成立。
+#   2. 反过来，发行版更新 rime-data 也会覆盖我们装进去的文件。
+#
+# 用自己的目录后两个问题一起消失，也与 Windows（output\data）和
+# macOS（Qiwo.app/Contents/SharedSupport）一致：共享层完全由我们分发。
+# 打包者仍可用 -DQIWO_RIME_DATA_DIR=... 覆盖。
+if(NOT DEFINED QIWO_RIME_DATA_DIR)
+  set(QIWO_RIME_DATA_DIR "${CMAKE_INSTALL_FULL_DATADIR}/qiwo/rime-data")
+endif()
+message(STATUS "Qiwo shared Rime data dir is \"${QIWO_RIME_DATA_DIR}\"")
 
 set(QIWO_RIME_FROST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qiwo-rime-data")
 if(NOT EXISTS "${QIWO_RIME_FROST_DIR}/rime_frost.schema.yaml")
@@ -303,20 +317,30 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qiwo-webdav-settings.desktop" DESTINA
 install(DIRECTORY icons DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo" FILES_MATCHING PATTERN "*.png")
 install(PROGRAMS "${QIWO_RIME_SYNC_OUTPUT}" DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo")
 install(FILES "${QIWO_INPUT_FORMAT_OUTPUT}" DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/qiwo")
-install(DIRECTORY "${QIWO_RIME_FROST_DIR}/" DESTINATION "${RIME_DATA_DIR}"
+install(DIRECTORY "${QIWO_RIME_FROST_DIR}/" DESTINATION "${QIWO_RIME_DATA_DIR}"
   FILES_MATCHING
   PATTERN "*.yaml"
-  PATTERN "*.dict.yaml"
   PATTERN "*.txt"
   PATTERN "*.json"
   PATTERN "*.ocd2"
   PATTERN "*.gram"
-  PATTERN "default.yaml" EXCLUDE
+  # lua/ 下 31 个脚本。分发的 10 个方案全都引用它们（rime_frost.schema.yaml
+  # 就有 lua_processor@*select_character、lua_translator@*date_translator、
+  # *lunar、*unicode、*number_translator、*force_gc），此前没有这条 pattern，
+  # 装出来的是一批引用不存在脚本的方案。
+  PATTERN "*.lua"
   PATTERN ".git*" EXCLUDE
   PATTERN ".github" EXCLUDE
   PATTERN "README.md" EXCLUDE
   PATTERN "LICENSE" EXCLUDE)
-install(FILES ibus_rime.yaml DESTINATION "${RIME_DATA_DIR}")
+
+# 内置数据是 GPL-3.0：§4 要求许可证随分发，§5(a) 要求声明改动。
+# 与 Windows 的 build.bat（LICENSE.rime-data.txt + QIWO-CHANGES.md）保持一致。
+install(FILES "${QIWO_RIME_FROST_DIR}/LICENSE"
+  DESTINATION "${QIWO_RIME_DATA_DIR}" RENAME "LICENSE.rime-data.txt")
+install(FILES "${QIWO_RIME_FROST_DIR}/QIWO-CHANGES.md" DESTINATION "${QIWO_RIME_DATA_DIR}")
+
+install(FILES ibus_rime.yaml DESTINATION "${QIWO_RIME_DATA_DIR}")
 
 if(BUILD_TESTING)
   enable_testing()

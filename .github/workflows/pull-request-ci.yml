@@ -92,6 +92,22 @@ jobs:
           test -f "${PKG_DIR}/usr/libexec/qiwo/libqiwo_input_format.so"
           test -f "${PKG_DIR}/usr/share/ibus/component/qiwo.xml"
 
+          # 共享 Rime 数据层。此前这里只查可执行文件，数据装没装全没人管——
+          # default.yaml 被 CMake 的 PATTERN EXCLUDE 掉、lua/ 压根没有对应的
+          # FILES_MATCHING pattern，两个缺口都是靠人读代码才发现的。
+          RIME_DATA="${PKG_DIR}/usr/share/qiwo/rime-data"
+          test -f "${RIME_DATA}/default.yaml"
+          test -f "${RIME_DATA}/rime_frost.schema.yaml"
+          test -f "${RIME_DATA}/ibus_rime.yaml"
+          test -f "${RIME_DATA}/lua/corrector.lua"
+          test -f "${RIME_DATA}/opencc/TSCharacters.ocd2"
+          test -f "${RIME_DATA}/cn_dicts/base.dict.yaml"
+          # GPL-3 §4/§5(a)：许可证与改动声明必须随数据分发
+          test -f "${RIME_DATA}/LICENSE.rime-data.txt"
+          test -f "${RIME_DATA}/QIWO-CHANGES.md"
+          # switcher/save_options 是「记忆自动空格状态」的唯一机制
+          grep -q 'auto_commit_spacing' "${RIME_DATA}/default.yaml"
+
           cd /tmp
           tar -czf qiwo-ibus-${VERSION}.tar.gz qiwo-ibus-${VERSION}/
           echo "Package: /tmp/qiwo-ibus-${VERSION}.tar.gz"

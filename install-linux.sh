@@ -10,7 +10,8 @@ Build and install qiwo-ibusr on Linux.
 Options:
   --prefix PATH          Install prefix, default: /usr
   --build-dir PATH       Build directory, default: build
-  --rime-data-dir PATH   Override Rime data directory if CMake cannot find it
+  --rime-data-dir PATH   Override where Qiwo's bundled Rime data is installed
+                         (default: PREFIX/share/qiwo/rime-data)
   --sync-bin PATH        Use a prebuilt shared qiwo-rime-sync executable
   --sync-core-dir PATH   Build shared qiwo-rime-sync from this qiwo-sync-core tree
   --run-tests            Run CTest before installation
@@ -178,94 +179,13 @@ ensure_sync_core_source() {
 ensure_rime_frost
 ensure_sync_core_source
 
-find_rime_data_dir_from_paths() {
-  local path
-  while IFS= read -r path; do
-    [[ -n "$path" ]] || continue
-    if [[ -d "$path" && -f "$path/default.yaml" ]]; then
-      printf '%s\n' "$path"
-      return 0
-    fi
-    if [[ -f "$path" && "$(basename -- "$path")" == "default.yaml" ]]; then
-      dirname -- "$path"
-      return 0
-    fi
-  done
-  return 1
-}
 
-detect_rime_data_dir() {
-  local candidates=(
-    "$prefix/share/rime-data"
-    "$prefix/share/rime/data"
-    "$prefix/share/brise"
-    /usr/local/share/rime-data
-    /usr/local/share/rime/data
-    /usr/local/share/brise
-    /usr/share/rime-data
-    /usr/share/rime/data
-    /usr/share/brise
-  )
-  local candidate
-  for candidate in "${candidates[@]}"; do
-    if [[ -d "$candidate" && -f "$candidate/default.yaml" ]]; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
-
-  if command -v pkg-config >/dev/null 2>&1; then
-    local var value
-    for var in pkgdatadir datadir rime_data_dir; do
-      value="$(pkg-config --variable="$var" rime 2>/dev/null || true)"
-      if [[ -n "$value" && -d "$value" && -f "$value/default.yaml" ]]; then
-        printf '%s\n' "$value"
-        return 0
-      fi
-    done
-  fi
-
-  local value
-  if command -v dpkg-query >/dev/null 2>&1; then
-    value="$(dpkg-query -L librime-data rime-data 2>/dev/null | find_rime_data_dir_from_paths || true)"
-    if [[ -n "$value" ]]; then
-      printf '%s\n' "$value"
-      return 0
-    fi
-  fi
-
-  if command -v rpm >/dev/null 2>&1; then
-    value="$(rpm -ql rime-data librime-data librime 2>/dev/null | find_rime_data_dir_from_paths || true)"
-    if [[ -n "$value" ]]; then
-      printf '%s\n' "$value"
-      return 0
-    fi
-  fi
-
-  if command -v pacman >/dev/null 2>&1; then
-    value="$(pacman -Ql rime-data librime 2>/dev/null | awk '{print $2}' | find_rime_data_dir_from_paths || true)"
-    if [[ -n "$value" ]]; then
-      printf '%s\n' "$value"
-      return 0
-    fi
-  fi
-
-  return 1
-}
-
+# Qiwo 自带完整的 Rime 数据（qiwo-rime-data 子模块），共享层装进自己的目录，
+# 不再借发行版共用的 /usr/share/rime-data。原先那 80 行探测（pkg-config /
+# dpkg-query / rpm / pacman）连同「找不到就退出」的硬失败一并删掉：装机不再
+# 依赖发行版的 rime-data 包，也不会覆盖同机其他 Rime 前端的数据。
 if [[ -z "$rime_data_dir" ]]; then
-  rime_data_dir="$(detect_rime_data_dir || true)"
-fi
-if [[ -z "$rime_data_dir" || ! -d "$rime_data_dir" || ! -f "$rime_data_dir/default.yaml" ]]; then
-  echo "ERROR: Rime data directory was not found." >&2
-  echo "Install rime data packages or rerun with --rime-data-dir PATH containing default.yaml." >&2
-  echo "Useful diagnostics:" >&2
-  echo "  pkg-config --variable=pkgdatadir rime" >&2
-  echo "  dpkg-query -L librime-data rime-data | grep -E 'default.yaml|rime-data|brise'" >&2
-  echo "  rpm -ql rime-data librime-data librime | grep -E 'default.yaml|rime-data|brise'" >&2
-  echo "  pacman -Ql rime-data librime | grep -E 'default.yaml|rime-data|brise'" >&2
-  echo "  find /usr /usr/local -maxdepth 4 -name default.yaml 2>/dev/null" >&2
-  exit 1
+  rime_data_dir="$prefix/share/qiwo/rime-data"
 fi
 
 cmake_args=(
@@ -276,7 +196,7 @@ cmake_args=(
   -DCMAKE_INSTALL_DATADIR="$prefix/share"
   -DCMAKE_INSTALL_LIBEXECDIR="$prefix/lib"
   -DBUILD_TESTING=ON
-  "-DRIME_DATA_DIR=$rime_data_dir"
+  "-DQIWO_RIME_DATA_DIR=$rime_data_dir"
 )
 if [[ -n "$sync_bin" ]]; then
   if [[ ! -x "$sync_bin" ]]; then
@@ -370,6 +290,30 @@ if [[ ! -f "$rime_frost_schema_file" ]]; then
   echo "ERROR: bundled schema was not installed: $rime_frost_schema_file" >&2
   echo "Make sure the qiwo-rime-data submodule is initialized:" >&2
   echo "  git submodule update --init --recursive qiwo-rime-data" >&2
+  exit 1
+fi
+
+# 只查 schema 是不够的：它在时 default.yaml、lua/ 都可能是缺的。
+# 这三样各自对应一个曾经真实存在的缺口——
+#   default.yaml 被 CMake 的 PATTERN EXCLUDE 掉，于是 schema_list、F4 热键、
+#     switcher/save_options 全都没装上，自动空格的状态从来没被记住过；
+#   lua/ 没有对应的 FILES_MATCHING pattern，装出来的是一批引用不存在脚本的方案。
+rime_default_file="$rime_data_dir/default.yaml"
+if [[ ! -f "$rime_default_file" ]]; then
+  echo "ERROR: bundled default.yaml was not installed: $rime_default_file" >&2
+  echo "Without it Rime falls back to its own schema_list, so Qiwo's schemas," >&2
+  echo "the F4 switcher hotkey and switcher/save_options are all missing." >&2
+  exit 1
+fi
+if ! grep -q 'auto_commit_spacing' "$rime_default_file"; then
+  echo "ERROR: installed default.yaml has no switcher/save_options entry for" >&2
+  echo "auto_commit_spacing; the remembered auto-spacing state would be lost: $rime_default_file" >&2
+  exit 1
+fi
+if [[ ! -f "$rime_data_dir/lua/corrector.lua" ]]; then
+  echo "ERROR: bundled lua scripts were not installed: $rime_data_dir/lua/" >&2
+  echo "Every distributed schema references them (lua_translator@*date_translator," >&2
+  echo "lua_processor@*select_character, ...), so they would fail to load." >&2
   exit 1
 fi
 
