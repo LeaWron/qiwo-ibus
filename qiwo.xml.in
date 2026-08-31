@@ -3,7 +3,7 @@
 <component>
 	<name>im.rime.Qiwo</name>
 	<description>Qiwo Component</description>
-	<exec>@CMAKE_INSTALL_FULL_LIBEXECDIR@/qiwo/ibus-engine-rime --ibus</exec>
+	<exec>@CMAKE_INSTALL_FULL_LIBEXECDIR@/qiwo/ibus-engine-qiwo --ibus</exec>
 	<version>1.0</version>
 	<author>Qiwo Authors</author>
 	<license>GPL</license>
@@ -20,7 +20,7 @@
 			<longname>齐我输入法</longname>
 			<description>Qiwo Input Method Engine</description>
 			<rank>0</rank>
-			<symbol>&#x37A2;</symbol>
+			<symbol>&#x9F50;</symbol>
 		</engine>
 	</engines>
 </component>

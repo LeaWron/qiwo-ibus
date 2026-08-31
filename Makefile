@@ -14,19 +14,19 @@ else
 	SUDO ?= sudo
 endif
 
-all: ibus-engine-rime
+all: ibus-engine-qiwo
 
 # ── Auto-setup: install missing system deps ────────────────────
 
 setup:
 	@bash scripts/setup-linux-deps.sh --need-cargo --need-git
 
-ibus-engine-rime: setup
+ibus-engine-qiwo: setup
 	mkdir -p $(builddir)
 	(cd $(builddir); cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_DATADIR=$(sharedir) -DCMAKE_INSTALL_LIBEXECDIR=$(libexecdir) .. && make)
 	@echo ':)'
 
-ibus-engine-rime-static: setup
+ibus-engine-qiwo-static: setup
 	mkdir -p $(builddir)
 	(cd $(builddir); cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_DATADIR=$(sharedir) -DCMAKE_INSTALL_LIBEXECDIR=$(libexecdir) -DBUILD_STATIC=ON .. && make)
 	@echo ':)'

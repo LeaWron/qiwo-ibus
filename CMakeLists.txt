@@ -277,7 +277,9 @@ add_dependencies(ibus-engine-rime qiwo-input-format-lib)
 target_include_directories(ibus-engine-rime PRIVATE
   "${QIWO_INPUT_FORMAT_INCLUDE_DIR}")
 target_link_libraries(ibus-engine-rime ${IBus_LIBRARIES} ${LIBNOTIFY_LIBRARIES} ${LIBSECRET_LIBRARIES} ${Rime_LIBRARIES} ${RIME_DEPS} qiwo_input_format)
-set_target_properties(ibus-engine-rime PROPERTIES INSTALL_RPATH "\$ORIGIN")
+set_target_properties(ibus-engine-rime PROPERTIES
+  OUTPUT_NAME "ibus-engine-qiwo"
+  INSTALL_RPATH "\$ORIGIN")
 
 add_executable(qiwo-webdav-settings
   qiwo_webdav_settings.c
@@ -299,7 +301,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qiwo.xml" DESTINATION "${CMAKE_INSTAL
 install(TARGETS ibus-engine-rime DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/qiwo")
 install(TARGETS qiwo-webdav-settings DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qiwo-webdav-settings.desktop" DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
-install(DIRECTORY icons DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo/icons" FILES_MATCHING PATTERN "*.png")
+install(DIRECTORY icons DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo" FILES_MATCHING PATTERN "*.png")
 install(PROGRAMS "${QIWO_RIME_SYNC_OUTPUT}" DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo")
 install(FILES "${QIWO_INPUT_FORMAT_OUTPUT}" DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/qiwo")
 install(DIRECTORY "${QIWO_RIME_FROST_DIR}/" DESTINATION "${RIME_DATA_DIR}"

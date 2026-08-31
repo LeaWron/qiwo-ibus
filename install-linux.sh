@@ -329,7 +329,7 @@ else
 fi
 
 component_file="$prefix/share/ibus/component/qiwo.xml"
-engine_file="$prefix/lib/qiwo/ibus-engine-rime"
+engine_file="$prefix/lib/qiwo/ibus-engine-qiwo"
 settings_file="$prefix/bin/qiwo-webdav-settings"
 settings_desktop_file="$prefix/share/applications/qiwo-webdav-settings.desktop"
 sync_file="$prefix/share/qiwo/qiwo-rime-sync"

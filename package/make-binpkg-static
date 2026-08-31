@@ -22,7 +22,7 @@ PATH=$PKGDIR/usr/bin:$PATH
 (cd brise; make && make DESTDIR=$PKGDIR install) || exit 1
 
 echo 'building ibus-rime...'
-make clean && make ibus-engine-rime-static && make DESTDIR=$PKGDIR install || exit 1
+make clean && make ibus-engine-qiwo-static && make DESTDIR=$PKGDIR install || exit 1
 
 install -m 755 package/binpkg-install $PKGDIR/INSTALL
 echo 'binpkg built:' $PKGDIR
