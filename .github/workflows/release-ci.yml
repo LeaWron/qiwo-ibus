@@ -76,7 +76,7 @@ jobs:
           INSTALL_EOF
           chmod +x ${PKG_DIR}/install.sh
 
-          test -x "${PKG_DIR}/usr/libexec/qiwo/ibus-engine-rime"
+          test -x "${PKG_DIR}/usr/libexec/qiwo/ibus-engine-qiwo"
           test -x "${PKG_DIR}/usr/bin/qiwo-webdav-settings"
           test -x "${PKG_DIR}/usr/share/qiwo/qiwo-rime-sync"
           test -f "${PKG_DIR}/usr/libexec/qiwo/libqiwo_input_format.so"
