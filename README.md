@@ -1,30 +1,97 @@
-# ibus-rime
+# 齐我输入法 · Linux（IBus）
 
-Rime Input Method Engine for Linux/IBus
+Qiwo Input Method for Linux —— 基于 [RIME | 中州韵输入法引擎](https://rime.im)
+的 IBus 引擎，派生自 [rime/ibus-rime](https://github.com/rime/ibus-rime)。
 
-project home: [rime.im](https://rime.im)
+授权条款：GPLv3-or-later
 
-code repository: https://github.com/rime/ibus-rime
+## 安装
 
-license: GPLv3-or-later
+从 [qiwo-releases](https://github.com/LeaWron/qiwo-releases/releases) 下载
+`lin-v*` 的 `qiwo-ibus-<版本>.tar.gz`：
 
-## installation
+```sh
+tar -xzf qiwo-ibus-0.1.1.tar.gz
+cd qiwo-ibus-0.1.1
+./install.sh
+```
 
-Refer to https://github.com/rime/home/wiki/RimeWithIBus
+装到 `/usr`（可用 `PREFIX=` 覆盖）。装完在 IBus 设置里添加「齐我输入法」。
 
-build dependencies:
+装出来的东西：
 
-  - pkg-config
-  - cmake>=3.10
-  - librime>=1.0 (development package)
-  - libibus-1.0 (development package)
-  - libnotify (development package)
-  - plum (submodule)
+| 路径 | 内容 |
+|------|------|
+| `/usr/libexec/qiwo/ibus-engine-qiwo` | IBus 引擎 |
+| `/usr/libexec/qiwo/libqiwo_input_format.so` | 中英数字自动空格（qiwo-input-format-core） |
+| `/usr/libexec/qiwo/qiwo-companion` | 齐我助手（桌面伴随应用，随包分发） |
+| `/usr/share/qiwo/rime-data/` | 内置白霜数据（`shared_data_dir`） |
+| `/usr/share/qiwo/VERSION` | 版本号，助手靠它判断本机装的是哪一版 |
 
-runtime dependencies:
+## 面板菜单
 
-  - ibus
-  - librime>=1.0
-  - libibus-1.0
-  - libnotify
-  - rime-data (provided by plum)
+| 菜单项 | 作用 |
+|--------|------|
+| 中/英 | 切换 `ascii_mode` |
+| 重新部署 | 重新加载用户目录 |
+| 同步 | WebDAV 同步用户数据 |
+| WebDAV 设置 | 旧的设置入口（待助手功能补齐后退役） |
+| 齐我助手 | 打开桌面伴随应用 |
+| 检查更新 | 拉起助手并直接进更新流程 |
+
+「检查更新」发现新版时给「立即更新」按钮：下载 tarball → 解包 →
+`pkexec` 提权跑包内 `install.sh` → 重启 ibus。`pkexec` 弹的是图形授权框，
+全程不需要终端。
+
+## 与上游 ibus-rime 的差别
+
+- **自带数据**：不依赖发行版的 `rime-data` / plum，安装包内含
+  [白霜拼音](https://github.com/gaboolic/rime-frost)（经 qiwo-rime-data 整理），
+  装完即用。数据装在 `/usr/share/qiwo/rime-data`，不与系统 rime-data 混淆。
+- **WebDAV 同步**：链接 `qiwo-sync-core`，与 Windows / macOS / Android 共用
+  同一套同步协议与配置文件（`<Rime 用户目录>/.qiwo-sync/webdav.ini`）。
+  密码优先走 libsecret（GNOME Keyring / KWallet），读取时先看 ini 明文再查钥匙环。
+- **中英数字自动空格**：链接 `qiwo-input-format-core`，默认关闭，
+  由 `switcher/save_options` 记忆开关状态。
+- **桌面助手**：面板菜单可拉起 `qiwo-companion`，并支持一键应用内更新。
+
+## 从源码构建
+
+依赖可以用脚本一次装好（支持 apt / apt-get / dnf / pacman / zypper）：
+
+```sh
+./scripts/setup-linux-deps.sh
+```
+
+它装的是（以 Debian/Ubuntu 包名为例）：
+
+- 构建：`cmake`（≥3.10）、`make`、`gcc`、`pkg-config`
+- 引擎：`libibus-1.0-dev`、`librime-dev`、`librime-data`、`libnotify-dev`、
+  `libgtk-3-dev`、`libsecret-1-dev`
+- 助手运行期：`libwebkit2gtk-4.1-0`
+- `cargo` / `rustc`（构建 qiwo-sync-core 与 qiwo-input-format-core，缺了才装）
+
+然后：
+
+```sh
+git submodule update --init --recursive
+cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -S . -B build
+cmake --build build -j$(nproc)
+sudo cmake --install build
+```
+
+## 发布
+
+打 `lin-v<版本>` tag 触发 `release-ci`：构建 → 从 qiwo-releases 取最新
+`companion-v*` 的 deb 抽出助手一起打包 → 校验产物 → 发布到 qiwo-releases。
+
+**tag 版本必须与 `CMakeLists.txt` 里的 `qiwo_ibus_version` 一致**，
+CI 会对账，不一致直接失败。原因是 `/usr/share/qiwo/VERSION` 的内容来自 CMake
+而非 tag：两者不一致时，用户点完「立即更新」装好了，助手再查还是说有新版本，
+陷入永远更新不完的循环。
+
+## 致谢
+
+派生自 [rime/ibus-rime](https://github.com/rime/ibus-rime)，
+构建于 [librime](https://github.com/rime/librime) 之上，
+默认方案来自 [rime-frost](https://github.com/gaboolic/rime-frost)。
