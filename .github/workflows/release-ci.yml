@@ -1,10 +1,12 @@
 name: Release
 
+# tag 前缀带端名，与分发仓里的 win-v* / mac-v* / companion-v* 一致。
+# 原先是裸 'v*'，既看不出是哪端，也会被别的用途的 v* tag 误触发。
 on:
   workflow_dispatch:
   push:
     tags:
-      - 'v*'
+      - 'lin-v*'
 
 permissions:
   contents: write
@@ -54,7 +56,13 @@ jobs:
 
       - name: Package
         run: |
-          VERSION=$(git describe --always)
+          # tag 触发时用 tag 里的版本号（lin-v0.2.0 -> 0.2.0），
+          # 手动 dispatch 时才回退到 git describe
+          if [[ "${GITHUB_REF_NAME}" == lin-v* ]]; then
+            VERSION="${GITHUB_REF_NAME#lin-v}"
+          else
+            VERSION=$(git describe --always)
+          fi
           PKG_DIR=/tmp/qiwo-ibus-${VERSION}
           STAGE_DIR=/tmp/qiwo-ibus-stage-${VERSION}
 
@@ -111,8 +119,35 @@ jobs:
 
           echo "tarball=/tmp/qiwo-ibus-${VERSION}.tar.gz" >> $GITHUB_ENV
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v3
+      # 发布说明从两个同前缀 tag 之间的提交生成，与 qiwo-win / qiwo-mac
+      # 用的是逐字节相同的脚本。
+      - name: Generate release notes
+        if: startsWith(github.ref, 'refs/tags/lin-v')
+        run: |
+          bash tools/release-notes.sh "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}" > "${RUNNER_TEMP}/release-notes.md"
+          echo '--- 生成的发布说明 ---'
+          cat "${RUNNER_TEMP}/release-notes.md"
+
+      # 此前是 softprops/action-gh-release 且没有 repository 参数，也就是发到
+      # LeaWron/qiwo-lin 自己仓、还是 draft——所以分发仓 qiwo-releases 里一直
+      # 只有 win 和 android，没有 lin。改为与 win/mac 同样发到分发仓。
+      - name: Publish to qiwo-releases
+        if: startsWith(github.ref, 'refs/tags/lin-v')
+        env:
+          GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "未配置 QIWO_RELEASES_TOKEN，跳过自动发布（产物在 artifact，可本机 gh 发布）"
+            exit 0
+          fi
+          TARBALL=$(ls /tmp/qiwo-ibus-*.tar.gz | head -n 1)
+          gh release create "${GITHUB_REF_NAME}" "${TARBALL}"             --repo LeaWron/qiwo-releases             --title "齐我输入法 Linux ${GITHUB_REF_NAME}"             --notes-file "${RUNNER_TEMP}/release-notes.md"
+
+      # 手动 dispatch（没有 tag）时仍然留个产物，方便自取
+      - name: Upload artifact
+        if: "!startsWith(github.ref, 'refs/tags/lin-v')"
+        uses: actions/upload-artifact@v7
         with:
-          files: "/tmp/qiwo-ibus-*.tar.gz"
-          draft: true
+          name: Qiwo-Linux-${{ github.sha }}
+          path: /tmp/qiwo-ibus-*.tar.gz
+          retention-days: 90
