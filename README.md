@@ -49,8 +49,10 @@ cd qiwo-ibus-0.1.1
   [白霜拼音](https://github.com/gaboolic/rime-frost)（经 qiwo-rime-data 整理），
   装完即用。数据装在 `/usr/share/qiwo/rime-data`，不与系统 rime-data 混淆。
 - **WebDAV 同步**：链接 `qiwo-sync-core`，与 Windows / macOS / Android 共用
-  同一套同步协议与配置文件（`<Rime 用户目录>/.qiwo-sync/webdav.ini`）。
-  密码优先走 libsecret（GNOME Keyring / KWallet），读取时先看 ini 明文再查钥匙环。
+  同一套同步协议。配置在 `$XDG_CONFIG_HOME/qiwo/webdav.conf`（GKeyFile 格式），
+  密码优先存进 Secret Service（GNOME Keyring / KWallet，schema `im.qiwo.webdav`），
+  没有可用钥匙环时才落到文件明文并标 `password_storage_mode=local-file`。
+  齐我助手读写的是同一份文件与同一个钥匙环条目，两边改哪边都一样。
 - **中英数字自动空格**：链接 `qiwo-input-format-core`，默认关闭，
   由 `switcher/save_options` 记忆开关状态。
 - **桌面助手**：面板菜单可拉起 `qiwo-companion`，并支持一键应用内更新。
