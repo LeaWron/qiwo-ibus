@@ -1,6 +1,12 @@
 name: Commit
 
-on: [push]
+on:
+  push:
+    # tag 上归 release-ci，不重复跑。不写这行的话裸 push 会连 tag 一起收，
+    # 打一次 tag 就白建一轮（mac 那轮是 macOS runner，按 10 倍计费）。
+    tags-ignore:
+      - '**'
+
 
 jobs:
   build:
