@@ -1,6 +1,7 @@
 #ifndef QIWO_UPDATE_H_
 #define QIWO_UPDATE_H_
 
+#include <gio/gio.h>
 #include <glib.h>
 
 G_BEGIN_DECLS
@@ -52,6 +53,21 @@ gboolean qiwo_update_download_and_install(const QiwoUpdateInfo* info,
                                           GError** error);
 
 void qiwo_update_info_clear(QiwoUpdateInfo* info);
+void qiwo_update_info_free(QiwoUpdateInfo* info);
+
+/**
+ * 在工作线程里做检查，结果回到调用方的主上下文。
+ *
+ * 必须异步：检查要跑 curl，最长等 15 秒，在输入法的主循环里同步做会把键盘
+ * 输入一起冻住。
+ */
+void qiwo_update_check_async(GAsyncReadyCallback callback, gpointer user_data);
+
+/**
+ * @return 有更新时返回 QiwoUpdateInfo*（调用方 qiwo_update_info_free）；
+ *         已是最新返回 NULL 且不设 error；检查失败返回 NULL 并设 error。
+ */
+QiwoUpdateInfo* qiwo_update_check_finish(GAsyncResult* result, GError** error);
 
 G_END_DECLS
 

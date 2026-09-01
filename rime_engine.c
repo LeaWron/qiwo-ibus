@@ -4,6 +4,7 @@
 #include "qiwo_input_format_bridge.h"
 #include "rime_engine.h"
 #include "rime_settings.h"
+#include "qiwo_update.h"
 
 // TODO:
 #define _(x) (x)
@@ -173,6 +174,18 @@ ibus_rime_engine_init (IBusRimeEngine *rime_engine)
                            PROP_TYPE_NORMAL,
                            label,
                            IBUS_RIME_ICONS_DIR "/keyboard.png",
+                           tips,
+                           TRUE,
+                           TRUE,
+                           PROP_STATE_UNCHECKED,
+                           NULL);
+  ibus_prop_list_append(rime_engine->props, prop);
+  label = ibus_text_new_from_static_string("检查更新");
+  tips = ibus_text_new_from_static_string(_("Check for updates"));
+  prop = ibus_property_new("update",
+                           PROP_TYPE_NORMAL,
+                           label,
+                           IBUS_RIME_ICONS_DIR "/qiwo.png",
                            tips,
                            TRUE,
                            TRUE,
@@ -684,6 +697,10 @@ static void ibus_rime_engine_property_activate (IBusEngine *engine,
     ibus_rime_open_webdav_settings();
     ibus_rime_engine_update(rime_engine);
   }
+  else if (!strcmp("update", prop_name)) {
+    /* 不调 ibus_rime_engine_update()：检查是异步的，此刻还没有结果可显示。 */
+    ibus_rime_check_for_updates();
+  }
   else if (!strcmp("InputMode", prop_name)) {
     rime_api->set_option(
         rime_engine->session_id, "ascii_mode",
@@ -787,4 +804,41 @@ static void ibus_rime_engine_page_down (IBusEngine *engine)
     IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
     rime_api->process_key(rime_engine->session_id, IBUS_KEY_Page_Down, 0);
     ibus_rime_engine_update(rime_engine);
+}
+
+/* ---- 检查更新 ---------------------------------------------------------- */
+
+static void ibus_rime_update_checked(GObject* source,
+                                     GAsyncResult* result,
+                                     gpointer user_data) {
+  (void)source;
+  (void)user_data;
+
+  g_autoptr(GError) error = NULL;
+  QiwoUpdateInfo* info = qiwo_update_check_finish(result, &error);
+
+  if (error) {
+    ibus_rime_show_message("检查更新失败", error->message);
+    return;
+  }
+  if (!info) {
+    g_autofree gchar* body =
+        g_strdup_printf("当前版本 %s", qiwo_update_current_version());
+    ibus_rime_show_message("已是最新版本", body);
+    return;
+  }
+
+  /* 只提示，不自动装：安装要 pkexec 提权，不能在用户没预期的时候弹授权框。
+     实际的下载与安装在设置界面里，那里有进度和「更新内容」可看。 */
+  g_autofree gchar* body = g_strdup_printf(
+      "%s → %s
+在「WebDAV 设置」窗口中可以下载并安装。",
+      qiwo_update_current_version(), info->version);
+  ibus_rime_show_message("有新版本可用", body);
+  qiwo_update_info_free(info);
+}
+
+void ibus_rime_check_for_updates(void) {
+  ibus_rime_show_message("正在检查更新", NULL);
+  qiwo_update_check_async(ibus_rime_update_checked, NULL);
 }

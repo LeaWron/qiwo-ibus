@@ -38,7 +38,9 @@ static const char* get_ibus_rime_user_data_dir(char *path) {
   return path;
 }
 
-static void show_message(const char* summary, const char* details) {
+/* 去掉 static：更新检查的结果也要走同一条通知路径，没必要再造一个。
+   声明在 rime_engine.h。 */
+void ibus_rime_show_message(const char* summary, const char* details) {
   NotifyNotification* notice = notify_notification_new(summary, details, NULL);
   notify_notification_show(notice, NULL);
   g_object_unref(notice);
@@ -50,14 +52,14 @@ static void notification_handler(void* context_object,
                                  const char* message_value) {
   if (!strcmp(message_type, "deploy")) {
     if (!strcmp(message_value, "start")) {
-      show_message(_("Rime is under maintenance ..."), NULL);
+      ibus_rime_show_message(_("Rime is under maintenance ..."), NULL);
     }
     else if (!strcmp(message_value, "success")) {
-      show_message(_("Rime is ready."), NULL);
+      ibus_rime_show_message(_("Rime is ready."), NULL);
       ibus_rime_load_settings();
     }
     else if (!strcmp(message_value, "failure")) {
-      show_message(_("Rime has encountered an error."),
+      ibus_rime_show_message(_("Rime has encountered an error."),
                    _("See /tmp/rime.ibus.ERROR for details."));
     }
     return;
@@ -331,7 +333,7 @@ static char* get_qiwo_settings_tool(void) {
 void ibus_rime_open_webdav_settings(void) {
   char* tool = get_qiwo_settings_tool();
   if (!tool) {
-    show_message(_("Qiwo WebDAV settings unavailable"),
+    ibus_rime_show_message(_("Qiwo WebDAV settings unavailable"),
                  _("qiwo-webdav-settings was not found."));
     return;
   }
@@ -342,7 +344,7 @@ void ibus_rime_open_webdav_settings(void) {
                      NULL, NULL, NULL, &error)) {
     g_warning("Qiwo WebDAV settings launch failed: %s",
               error ? error->message : "unknown");
-    show_message(_("Qiwo WebDAV settings failed"),
+    ibus_rime_show_message(_("Qiwo WebDAV settings failed"),
                  error ? error->message : _("Unable to launch settings."));
     g_clear_error(&error);
   }
@@ -476,7 +478,7 @@ ibus_rime_run_webdav_sync(gchar **message_out)
 void ibus_rime_sync_user_data(void) {
   gchar *message = NULL;
   gboolean ok = ibus_rime_run_webdav_sync(&message);
-  show_message(ok ? _("Qiwo WebDAV sync complete") :
+  ibus_rime_show_message(ok ? _("Qiwo WebDAV sync complete") :
                     _("Qiwo WebDAV sync failed"),
                message && message[0] ? message :
                (ok ? _("Sync completed.") : _("Unknown error.")));

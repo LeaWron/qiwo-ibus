@@ -3,6 +3,7 @@
 #include "qiwo_sync_ipc.h"
 #include "qiwo_sync_command.h"
 #include "qiwo_webdav_config.h"
+#include "qiwo_update.h"
 
 typedef struct {
   GtkWidget *window;
@@ -18,6 +19,10 @@ typedef struct {
   GtkWidget *save_button;
   GtkWidget *test_button;
   GtkWidget *sync_button;
+  GtkWidget *update_label;
+  GtkWidget *update_button;
+  /* 检查到的更新，点「下载并安装」时用。NULL 表示当前按钮是「检查更新」。 */
+  QiwoUpdateInfo *pending_update;
 } SettingsWidgets;
 
 static GtkWidget *
@@ -85,6 +90,16 @@ build_window(SettingsWidgets *widgets)
   GtkWidget *button_box = gtk_button_box_new(GTK_ORIENTATION_HORIZONTAL);
   gtk_button_box_set_layout(GTK_BUTTON_BOX(button_box), GTK_BUTTONBOX_END);
   gtk_grid_attach(GTK_GRID(grid), button_box, 0, 9, 3, 1);
+
+  /* 更新一行：当前版本 + 一个按钮。按钮在「检查更新」与「下载并安装 x.y.z」
+     之间切换，省得为一次性动作再开一个窗口。 */
+  widgets->update_label =
+      gtk_label_new(NULL);
+  gtk_label_set_xalign(GTK_LABEL(widgets->update_label), 0.0);
+  gtk_label_set_line_wrap(GTK_LABEL(widgets->update_label), TRUE);
+  gtk_grid_attach(GTK_GRID(grid), widgets->update_label, 0, 8, 2, 1);
+  widgets->update_button = gtk_button_new_with_label("检查更新");
+  gtk_grid_attach(GTK_GRID(grid), widgets->update_button, 2, 8, 1, 1);
 
   widgets->save_button = gtk_button_new_with_label("Save");
   widgets->test_button = gtk_button_new_with_label("Test Connection");
@@ -407,6 +422,118 @@ sync_now(GtkButton *button, gpointer user_data)
   set_action_buttons_sensitive(widgets, TRUE);
 }
 
+
+/* ---- 检查更新 / 应用内更新 --------------------------------------------- */
+
+static void
+set_update_label(SettingsWidgets *widgets, const gchar *extra)
+{
+  g_autofree gchar *text = NULL;
+  if (extra && *extra) {
+    text = g_strdup_printf("当前版本 %s —— %s",
+                           qiwo_update_current_version(), extra);
+  } else {
+    text = g_strdup_printf("当前版本 %s", qiwo_update_current_version());
+  }
+  gtk_label_set_text(GTK_LABEL(widgets->update_label), text);
+}
+
+static void
+on_update_checked(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+  (void)source;
+  SettingsWidgets *widgets = user_data;
+  g_autoptr(GError) error = NULL;
+  QiwoUpdateInfo *info = qiwo_update_check_finish(result, &error);
+
+  gtk_widget_set_sensitive(widgets->update_button, TRUE);
+
+  if (error) {
+    set_update_label(widgets, "检查失败");
+    gtk_label_set_text(GTK_LABEL(widgets->status_label), error->message);
+    return;
+  }
+  if (!info) {
+    set_update_label(widgets, "已是最新");
+    return;
+  }
+
+  /* 防止连按导致上一份泄漏 */
+  g_clear_pointer(&widgets->pending_update, qiwo_update_info_free);
+  widgets->pending_update = info;
+  g_autofree gchar *label = g_strdup_printf("下载并安装 %s", info->version);
+  gtk_button_set_label(GTK_BUTTON(widgets->update_button), label);
+  set_update_label(widgets, "有新版本可用");
+  if (info->notes_url) {
+    g_autofree gchar *notes =
+        g_strdup_printf("更新内容：%s", info->notes_url);
+    gtk_label_set_text(GTK_LABEL(widgets->status_label), notes);
+  }
+}
+
+static void
+on_update_installed(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+  (void)source;
+  SettingsWidgets *widgets = user_data;
+  g_autoptr(GError) error = NULL;
+  gboolean ok = g_task_propagate_boolean(G_TASK(result), &error);
+
+  gtk_widget_set_sensitive(widgets->update_button, TRUE);
+  gtk_button_set_label(GTK_BUTTON(widgets->update_button), "检查更新");
+  g_clear_pointer(&widgets->pending_update, qiwo_update_info_free);
+
+  if (!ok) {
+    set_update_label(widgets, "安装失败");
+    gtk_label_set_text(GTK_LABEL(widgets->status_label),
+                       error ? error->message : "安装失败");
+    return;
+  }
+  set_update_label(widgets, "安装完成");
+  gtk_label_set_text(GTK_LABEL(widgets->status_label),
+                     "已安装新版本。重启 IBus 后生效：ibus restart");
+}
+
+static void
+install_thread(GTask *task, gpointer source, gpointer data,
+               GCancellable *cancellable)
+{
+  (void)source;
+  (void)cancellable;
+  QiwoUpdateInfo *info = data;
+  GError *error = NULL;
+  if (qiwo_update_download_and_install(info, &error)) {
+    g_task_return_boolean(task, TRUE);
+  } else {
+    g_task_return_error(task, error);
+  }
+}
+
+static void
+on_update_clicked(GtkButton *button, gpointer user_data)
+{
+  (void)button;
+  SettingsWidgets *widgets = user_data;
+
+  /* 两个动作都可能跑十几秒到几分钟，必须离开主线程，否则窗口整个卡死。 */
+  gtk_widget_set_sensitive(widgets->update_button, FALSE);
+
+  if (widgets->pending_update) {
+    set_update_label(widgets, "正在下载并安装 …");
+    gtk_label_set_text(GTK_LABEL(widgets->status_label),
+                       "稍后会弹出授权框——安装到 /usr 需要管理员权限。");
+    GTask *task = g_task_new(NULL, NULL, on_update_installed, widgets);
+    /* 任务持有 info 的所有权直到回调里释放 */
+    g_task_set_task_data(task, widgets->pending_update, NULL);
+    g_task_run_in_thread(task, install_thread);
+    g_object_unref(task);
+    return;
+  }
+
+  set_update_label(widgets, "正在检查 …");
+  qiwo_update_check_async(on_update_checked, widgets);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -422,6 +549,9 @@ main(int argc, char **argv)
                    G_CALLBACK(test_connection), &widgets);
   g_signal_connect(widgets.sync_button, "clicked",
                    G_CALLBACK(sync_now), &widgets);
+  g_signal_connect(widgets.update_button, "clicked",
+                   G_CALLBACK(on_update_clicked), &widgets);
+  set_update_label(&widgets, NULL);
 
   gtk_widget_show_all(widgets.window);
   gtk_main();

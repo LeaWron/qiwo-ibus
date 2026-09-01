@@ -201,3 +201,48 @@ void qiwo_update_info_clear(QiwoUpdateInfo* info) {
   g_clear_pointer(&info->sha256, g_free);
   g_clear_pointer(&info->notes_url, g_free);
 }
+
+void qiwo_update_info_free(QiwoUpdateInfo* info) {
+  if (!info) {
+    return;
+  }
+  qiwo_update_info_clear(info);
+  g_free(info);
+}
+
+static void qiwo_update_check_thread(GTask* task,
+                                     gpointer source_object,
+                                     gpointer task_data,
+                                     GCancellable* cancellable) {
+  (void)source_object;
+  (void)task_data;
+  (void)cancellable;
+
+  QiwoUpdateInfo* info = g_new0(QiwoUpdateInfo, 1);
+  GError* error = NULL;
+
+  if (qiwo_update_check(info, &error)) {
+    g_task_return_pointer(task, info, (GDestroyNotify)qiwo_update_info_free);
+    return;
+  }
+
+  g_free(info);
+  if (error) {
+    g_task_return_error(task, error);
+  } else {
+    /* 已是最新：不是错误，返回 NULL */
+    g_task_return_pointer(task, NULL, NULL);
+  }
+}
+
+void qiwo_update_check_async(GAsyncReadyCallback callback, gpointer user_data) {
+  GTask* task = g_task_new(NULL, NULL, callback, user_data);
+  g_task_set_source_tag(task, qiwo_update_check_async);
+  g_task_run_in_thread(task, qiwo_update_check_thread);
+  g_object_unref(task);
+}
+
+QiwoUpdateInfo* qiwo_update_check_finish(GAsyncResult* result, GError** error) {
+  g_return_val_if_fail(g_task_is_valid(result, NULL), NULL);
+  return g_task_propagate_pointer(G_TASK(result), error);
+}
