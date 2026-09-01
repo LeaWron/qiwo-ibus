@@ -1,7 +1,12 @@
 cmake_minimum_required(VERSION 3.10)
 project(qiwo-ibus)
 
-set(qiwo_ibus_version 2.0.0)
+# 产品版本，与分发的 lin-v* tag 对齐。原先是 2.0.0——那是上游 ibus-rime 的
+# 版本，跟着 fork 一路留了下来。更新检查拿它跟 lin-v0.2.6 比会得出「本地更新」，
+# 于是永远不提示升级，所以这个不修后面全是白做。
+#
+# 发版时改这里，并打同版本的 tag：git tag lin-v0.2.6
+set(qiwo_ibus_version 0.2.6)
 
 option(BUILD_STATIC "Build Rime using static libraries" OFF)
 option(BUILD_TESTING "Build qiwo-ibus tests" ON)
@@ -288,6 +293,7 @@ set(IBUS_RIME_SRC
   qiwo_webdav_config.c
   qiwo_sync_command.c
   qiwo_sync_ipc.c
+  qiwo_update.c
   qiwo_input_format_bridge.c)
 add_executable(ibus-engine-rime ${IBUS_RIME_SRC})
 add_dependencies(ibus-engine-rime qiwo-input-format-lib)
@@ -302,7 +308,8 @@ add_executable(qiwo-webdav-settings
   qiwo_webdav_settings.c
   qiwo_webdav_config.c
   qiwo_sync_command.c
-  qiwo_sync_ipc.c)
+  qiwo_sync_ipc.c
+  qiwo_update.c)
 target_link_libraries(qiwo-webdav-settings ${GTK_LIBRARIES} ${LIBSECRET_LIBRARIES})
 
 configure_file(

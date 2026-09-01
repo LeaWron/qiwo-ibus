@@ -143,6 +143,47 @@ jobs:
           TARBALL=$(ls /tmp/qiwo-ibus-*.tar.gz | head -n 1)
           gh release create "${GITHUB_REF_NAME}" "${TARBALL}"             --repo LeaWron/qiwo-releases             --title "齐我输入法 Linux ${GITHUB_REF_NAME}"             --notes-file "${RUNNER_TEMP}/release-notes.md"
 
+      # 更新清单。Linux 端的「检查更新」读这份文件——不走 GitHub 的 releases
+      # API：那要解析 JSON（等于给引擎新增 json-glib 依赖，或者用 grep 硬凑），
+      # 而且 /releases/latest 返回的是全仓最新的一个，可能是 win 或 android 的。
+      #
+      # GKeyFile（INI）格式，C 侧用 glib 自带的解析器读，零新依赖。
+      # sha256 是必须的：客户端下载后要用 pkexec 提权执行包里的 install.sh，
+      # 不校验就等于让一个未经验证的脚本拿到 root。
+      - name: Update Linux manifest
+        if: startsWith(github.ref, 'refs/tags/lin-v')
+        env:
+          GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "未配置 QIWO_RELEASES_TOKEN，跳过更新清单改写"
+            exit 0
+          fi
+          VERSION="${GITHUB_REF_NAME#lin-v}"
+          TARBALL=$(ls /tmp/qiwo-ibus-*.tar.gz | head -n 1)
+          SHA256=$(sha256sum "${TARBALL}" | awk '{print $1}')
+          URL="https://github.com/LeaWron/qiwo-releases/releases/download/${GITHUB_REF_NAME}/$(basename "${TARBALL}")"
+
+          git clone --depth 1             "https://x-access-token:${GH_TOKEN}@github.com/LeaWron/qiwo-releases.git" /tmp/qiwo-releases
+          mkdir -p /tmp/qiwo-releases/appcast
+          # 用 printf 逐行写而不是 heredoc：heredoc 的内容会带上 YAML 的
+          # 缩进（<<- 只吃 tab，而 YAML 里不能用 tab），那些前导空格会原样
+          # 进 ini，GKeyFile 对此并不宽容。
+          {
+            printf "[qiwo-linux]\n"
+            printf "version=%s\n" "${VERSION}"
+            printf "url=%s\n" "${URL}"
+            printf "sha256=%s\n" "${SHA256}"
+            printf "notes=https://github.com/LeaWron/qiwo-releases/releases/tag/%s\n" "${GITHUB_REF_NAME}"
+          } > /tmp/qiwo-releases/appcast/linux.ini
+          echo '--- linux.ini ---'; cat /tmp/qiwo-releases/appcast/linux.ini
+          cd /tmp/qiwo-releases
+          git config user.name "qiwo-ci"
+          git config user.email "ci@qiwo.im"
+          git add appcast/linux.ini
+          git commit -m "manifest: Linux ${VERSION}"
+          git push
+
       # 手动 dispatch（没有 tag）时仍然留个产物，方便自取
       - name: Upload artifact
         if: "!startsWith(github.ref, 'refs/tags/lin-v')"
