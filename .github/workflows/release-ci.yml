@@ -156,7 +156,19 @@ jobs:
           # Info.plist，Linux 此前没有渠道，check_update 里那句
           # 「Linux 暂无版本探测渠道」说的就是它）
           test -f "${PKG_DIR}/usr/share/qiwo/VERSION"
-          grep -qx "0.1.0" "${PKG_DIR}/usr/share/qiwo/VERSION"
+          # 发布纪律：tag 版本必须与 CMakeLists.txt 的 qiwo_ibus_version 一致。
+          # 这个文件是助手判断「本机装的是哪一版」的唯一依据，而 CMake 的版本
+          # 不是从 tag 注入的（configure 跑在版本解析之前）。对不上的话，用户点
+          # 完「立即更新」装好了，助手再查还是说有新版本——死循环。原来这里写死
+          # grep -qx "0.1.0"，挡不住这种不一致，只是把版本钉死在 0.1.0。
+          if [[ "${GITHUB_REF_NAME}" == lin-v* ]]; then
+            EXPECT="${GITHUB_REF_NAME#lin-v}"
+            ACTUAL=$(cat "${PKG_DIR}/usr/share/qiwo/VERSION")
+            if [[ "${EXPECT}" != "${ACTUAL}" ]]; then
+              echo "tag lin-v${EXPECT} 与 CMakeLists.txt 的 qiwo_ibus_version ${ACTUAL} 不一致；先改 CMakeLists 再打 tag" >&2
+              exit 1
+            fi
+          fi
 
           # 共享 Rime 数据层。此前这里只查可执行文件，数据装没装全没人管——
           # default.yaml 被 CMake 的 PATTERN EXCLUDE 掉、lua/ 压根没有对应的
