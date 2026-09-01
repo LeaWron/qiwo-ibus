@@ -2,8 +2,12 @@ name: Commit
 
 on:
   push:
-    # tag 上归 release-ci，不重复跑。不写这行的话裸 push 会连 tag 一起收，
-    # 打一次 tag 就白建一轮（mac 那轮是 macOS runner，按 10 倍计费）。
+    # branches 和 tags-ignore 必须同时写。GitHub 的规则是：push 事件里只写
+    # tags-ignore 而不写 branches，分支推送就完全不触发——等于把这条 CI 关掉。
+    branches:
+      - '**'
+    # tag 上归 release-ci，不重复跑。不写 tags-ignore 的话裸 push 会连 tag
+    # 一起收，打一次 tag 就白建一轮（mac 那轮是 macOS runner，按 10 倍计费）。
     tags-ignore:
       - '**'
 
