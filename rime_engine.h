@@ -16,5 +16,6 @@ void ibus_rime_show_message(const char* summary, const char* details);
 
 /* 面板菜单「齐我助手」。设置、方案管理与更新检查都在助手里。 */
 void ibus_rime_open_companion(void);
+void ibus_rime_check_update(void);
 
 #endif

@@ -191,6 +191,18 @@ ibus_rime_engine_init (IBusRimeEngine *rime_engine)
                            PROP_STATE_UNCHECKED,
                            NULL);
   ibus_prop_list_append(rime_engine->props, prop);
+  label = ibus_text_new_from_static_string("检查更新");
+  tips = ibus_text_new_from_static_string(_("Check for input method updates"));
+  prop = ibus_property_new("update",
+                           PROP_TYPE_NORMAL,
+                           label,
+                           IBUS_RIME_ICONS_DIR "/reload.png",
+                           tips,
+                           TRUE,
+                           TRUE,
+                           PROP_STATE_UNCHECKED,
+                           NULL);
+  ibus_prop_list_append(rime_engine->props, prop);
 }
 
 static void
@@ -700,6 +712,12 @@ static void ibus_rime_engine_property_activate (IBusEngine *engine,
     /* 设置、方案管理与更新检查都归助手，与 Windows 一致（那边托盘里的
        「WebDAV 同步设置」已经退役）。助手随安装包一起装，用户不需要另外装。 */
     ibus_rime_open_companion();
+    ibus_rime_engine_update(rime_engine);
+  }
+  else if (!strcmp("update", prop_name)) {
+    /* 只查输入法自己的新版本。win 托盘（WinSparkle）、mac 菜单（Sparkle）
+       都有这一条，Linux 此前是唯一缺的。 */
+    ibus_rime_check_update();
     ibus_rime_engine_update(rime_engine);
   }
   else if (!strcmp("InputMode", prop_name)) {

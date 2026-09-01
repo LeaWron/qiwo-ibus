@@ -110,17 +110,34 @@ jobs:
           PREFIX="${PREFIX:-/usr}"
           echo "==> 安装 Qiwo Input Method for Linux ..."
 
-          SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-          sudo mkdir -p "${PREFIX}"
-          sudo cp -a "${SCRIPT_DIR}/usr/." "${PREFIX}/"
-          if command -v ldconfig >/dev/null 2>&1; then
-            sudo ldconfig || true
+          # 助手的一键更新是用 pkexec 跑这个脚本的，那时已经是 root。再调 sudo
+          # 既多余，又会在没装 sudo 的系统上直接失败，所以按 euid 决定是否提权。
+          if [ "$(id -u)" -eq 0 ]; then
+            SUDO=""
+          else
+            SUDO="sudo"
           fi
 
-          echo "==> 重启 IBus ..."
-          ibus-daemon -drx 2>/dev/null || true
+          SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+          ${SUDO} mkdir -p "${PREFIX}"
+          # --remove-destination 是必须的：升级时 ibus-engine-qiwo 和 qiwo-companion
+          # 正在运行，而 cp 默认原地截断目标文件——对正在执行的文件写入会返回
+          # ETXTBSY（Text file busy），set -e 下整个安装就断在这。先 unlink 再写入
+          # 新 inode 则没这个问题，已在跑的进程继续用旧 inode，重启后自然换新。
+          ${SUDO} cp -a --remove-destination "${SCRIPT_DIR}/usr/." "${PREFIX}/"
+          if command -v ldconfig >/dev/null 2>&1; then
+            ${SUDO} ldconfig || true
+          fi
 
-          echo "==> 安装完成！请在 IBus 设置中添加「齐我输入法」"
+          if [ "$(id -u)" -eq 0 ]; then
+            # root 下连的是 root 的会话总线，重启不到用户那个 ibus。交给调用方：
+            # 助手在安装完成后会以普通用户身份 ibus restart。
+            echo "==> 安装完成（以 root 运行，ibus 由调用方重启）"
+          else
+            echo "==> 重启 IBus ..."
+            ibus-daemon -drx 2>/dev/null || true
+            echo "==> 安装完成！请在 IBus 设置中添加「齐我输入法」"
+          fi
           INSTALL_EOF
           chmod +x ${PKG_DIR}/install.sh
 

@@ -350,7 +350,8 @@ static char* get_qiwo_companion(void) {
   return NULL;
 }
 
-void ibus_rime_open_companion(void) {
+/* arg 为 NULL 时不传参数；argv 里的 NULL 会被 g_spawn_async 当作结尾。 */
+static void ibus_rime_launch_companion(const char* arg) {
   char* tool = get_qiwo_companion();
   if (!tool) {
     ibus_rime_show_message(_("Qiwo Companion unavailable"),
@@ -358,7 +359,7 @@ void ibus_rime_open_companion(void) {
     return;
   }
 
-  gchar* argv[] = { tool, NULL };
+  gchar* argv[] = { tool, (gchar*)arg, NULL };
   GError* error = NULL;
   if (!g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
                      NULL, NULL, NULL, &error)) {
@@ -369,6 +370,18 @@ void ibus_rime_open_companion(void) {
     g_clear_error(&error);
   }
   g_free(tool);
+}
+
+void ibus_rime_open_companion(void) {
+  ibus_rime_launch_companion(NULL);
+}
+
+/* 托盘的「检查更新」只关心输入法自己，不管助手——助手是随输入法安装包一起
+   装的，没有独立更新渠道。带 --update-ime 拉起助手，它一进来就直接跑更新
+   检查，发现新版就给「立即更新」按钮（下载 + pkexec 装 + 重启 ibus），
+   用户全程不碰终端。win/mac 的同名菜单走的是 WinSparkle/Sparkle。 */
+void ibus_rime_check_update(void) {
+  ibus_rime_launch_companion("--update-ime");
 }
 
 void ibus_rime_open_webdav_settings(void) {
