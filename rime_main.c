@@ -330,6 +330,47 @@ static char* get_qiwo_settings_tool(void) {
   return NULL;
 }
 
+/* 助手随输入法一起安装（发布流程从分发仓抽 deb 里的二进制塞进 tarball），
+   用户不需要另外装。找不到时给出可操作的提示，而不是静默失败。 */
+static char* get_qiwo_companion(void) {
+  static const char* paths[] = {
+#ifdef QIWO_SYNC_DIR
+    QIWO_SYNC_DIR "/qiwo-companion",
+#endif
+    "/usr/libexec/qiwo/qiwo-companion",
+    "/usr/local/libexec/qiwo/qiwo-companion",
+    "/usr/bin/qiwo-companion",
+    "/usr/local/bin/qiwo-companion",
+    NULL
+  };
+  for (int i = 0; paths[i]; i++) {
+    if (g_file_test(paths[i], G_FILE_TEST_IS_EXECUTABLE))
+      return g_strdup(paths[i]);
+  }
+  return NULL;
+}
+
+void ibus_rime_open_companion(void) {
+  char* tool = get_qiwo_companion();
+  if (!tool) {
+    ibus_rime_show_message(_("Qiwo Companion unavailable"),
+                 _("qiwo-companion was not found; reinstall the package."));
+    return;
+  }
+
+  gchar* argv[] = { tool, NULL };
+  GError* error = NULL;
+  if (!g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
+                     NULL, NULL, NULL, &error)) {
+    g_warning("Qiwo Companion launch failed: %s",
+              error ? error->message : "unknown");
+    ibus_rime_show_message(_("Qiwo Companion failed"),
+                 error ? error->message : _("Unable to launch the companion."));
+    g_clear_error(&error);
+  }
+  g_free(tool);
+}
+
 void ibus_rime_open_webdav_settings(void) {
   char* tool = get_qiwo_settings_tool();
   if (!tool) {

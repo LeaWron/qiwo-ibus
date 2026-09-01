@@ -14,7 +14,7 @@ void ibus_rime_open_webdav_settings(void);
 /* 定义在 rime_main.c（libnotify 在那里初始化）。更新检查的结果复用这条路径。 */
 void ibus_rime_show_message(const char* summary, const char* details);
 
-/* 面板菜单「检查更新」。异步执行，结果以通知呈现。 */
-void ibus_rime_check_for_updates(void);
+/* 面板菜单「齐我助手」。设置、方案管理与更新检查都在助手里。 */
+void ibus_rime_open_companion(void);
 
 #endif

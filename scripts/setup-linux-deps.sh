@@ -180,6 +180,7 @@ install_known_packages() {
       ibus libibus-1.0-dev
       librime-dev librime-data
       libnotify-dev libgtk-3-dev libsecret-1-dev
+      libwebkit2gtk-4.1-0
       cmake make gcc pkg-config
     )
     [[ $need_cargo -eq 1 ]] && packages+=(cargo rustc)
@@ -190,6 +191,7 @@ install_known_packages() {
       ibus libibus-1.0-dev
       librime-dev librime-data
       libnotify-dev libgtk-3-dev libsecret-1-dev
+      libwebkit2gtk-4.1-0
       cmake make gcc pkg-config
     )
     [[ $need_cargo -eq 1 ]] && packages+=(cargo rustc)
@@ -200,6 +202,7 @@ install_known_packages() {
       ibus ibus-devel
       librime librime-devel rime-data
       libnotify-devel gtk3-devel libsecret-devel
+      webkit2gtk4.1
       cmake make gcc pkg-config
     )
     [[ $need_cargo -eq 1 ]] && packages+=(cargo rust)
@@ -210,6 +213,7 @@ install_known_packages() {
       ibus
       librime rime-data
       libnotify gtk3 libsecret
+      webkit2gtk-4.1
       cmake make gcc pkgconf
     )
     [[ $need_cargo -eq 1 ]] && packages+=(rust)
@@ -220,6 +224,7 @@ install_known_packages() {
       ibus ibus-devel
       librime-devel rime-data
       libnotify-devel gtk3-devel libsecret-devel
+      webkit2gtk-4_1
       cmake make gcc pkg-config
     )
     [[ $need_cargo -eq 1 ]] && packages+=(cargo rust)
@@ -227,7 +232,7 @@ install_known_packages() {
     run_as_root zypper install -y "${packages[@]}"
   else
     echo "ERROR: unknown package manager." >&2
-    echo "Install IBus, librime development headers, Rime data, GTK 3, libnotify, libsecret, CMake, make, a C compiler, pkg-config, and the missing tools above manually." >&2
+    echo "Install IBus, librime development headers, Rime data, GTK 3, libnotify, libsecret, webkit2gtk 4.1 (needed by the bundled Qiwo Companion), CMake, make, a C compiler, pkg-config, and the missing tools above manually." >&2
     exit 1
   fi
 }

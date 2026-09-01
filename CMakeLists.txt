@@ -1,12 +1,15 @@
 cmake_minimum_required(VERSION 3.10)
 project(qiwo-ibus)
 
-# 产品版本，与分发的 lin-v* tag 对齐。原先是 2.0.0——那是上游 ibus-rime 的
-# 版本，跟着 fork 一路留了下来。更新检查拿它跟 lin-v0.2.6 比会得出「本地更新」，
-# 于是永远不提示升级，所以这个不修后面全是白做。
+# 产品版本。原先是 2.0.0——那是上游 ibus-rime 的版本，跟着 fork 一路留了下来，
+# 而齐我的 Linux 端一次都没发布过。助手要拿本机已装版本跟 lin-v* 比对，读到
+# 2.0.0 会得出「本地更新」，于是永远不提示升级。
 #
-# 发版时改这里，并打同版本的 tag：git tag lin-v0.2.6
-set(qiwo_ibus_version 0.2.6)
+# 各端版本独立递增（win-v* / mac-v* / android-v* / lin-v* 互不相干），
+# 所以 Linux 从 0.1.0 起，而不是跟着 Windows 的 0.2.x。
+#
+# 发版时改这里，并打同版本的 tag：git tag lin-v0.1.0
+set(qiwo_ibus_version 0.1.0)
 
 option(BUILD_STATIC "Build Rime using static libraries" OFF)
 option(BUILD_TESTING "Build qiwo-ibus tests" ON)
@@ -293,7 +296,6 @@ set(IBUS_RIME_SRC
   qiwo_webdav_config.c
   qiwo_sync_command.c
   qiwo_sync_ipc.c
-  qiwo_update.c
   qiwo_input_format_bridge.c)
 add_executable(ibus-engine-rime ${IBUS_RIME_SRC})
 add_dependencies(ibus-engine-rime qiwo-input-format-lib)
@@ -308,8 +310,7 @@ add_executable(qiwo-webdav-settings
   qiwo_webdav_settings.c
   qiwo_webdav_config.c
   qiwo_sync_command.c
-  qiwo_sync_ipc.c
-  qiwo_update.c)
+  qiwo_sync_ipc.c)
 target_link_libraries(qiwo-webdav-settings ${GTK_LIBRARIES} ${LIBSECRET_LIBRARIES})
 
 configure_file(
@@ -352,6 +353,15 @@ install(FILES "${QIWO_RIME_FROST_DIR}/LICENSE"
 install(FILES "${QIWO_RIME_FROST_DIR}/QIWO-CHANGES.md" DESTINATION "${QIWO_RIME_DATA_DIR}")
 
 install(FILES ibus_rime.yaml DESTINATION "${QIWO_RIME_DATA_DIR}")
+
+# 已装版本的探测渠道。齐我助手要拿它跟分发仓的 lin-v* 比对，Windows 读注册表
+# 的 DisplayVersion、macOS 读 Info.plist 的 CFBundleVersion，Linux 此前没有
+# 对应的东西——助手源码里 installed_ime_version() 的 Linux 分支直接返回 None，
+# 注释写着「Linux 暂无版本探测渠道」。一个纯文本文件是这里最省事也最稳的形式。
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/VERSION" "${qiwo_ibus_version}
+")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/VERSION"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/qiwo")
 
 if(BUILD_TESTING)
   enable_testing()
