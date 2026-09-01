@@ -831,8 +831,7 @@ static void ibus_rime_update_checked(GObject* source,
   /* 只提示，不自动装：安装要 pkexec 提权，不能在用户没预期的时候弹授权框。
      实际的下载与安装在设置界面里，那里有进度和「更新内容」可看。 */
   g_autofree gchar* body = g_strdup_printf(
-      "%s → %s
-在「WebDAV 设置」窗口中可以下载并安装。",
+      "%s → %s\n在「WebDAV 设置」窗口中可以下载并安装。",
       qiwo_update_current_version(), info->version);
   ibus_rime_show_message("有新版本可用", body);
   qiwo_update_info_free(info);
