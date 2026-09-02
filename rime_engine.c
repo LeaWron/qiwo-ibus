@@ -167,18 +167,6 @@ ibus_rime_engine_init (IBusRimeEngine *rime_engine)
                            PROP_STATE_UNCHECKED,
                            NULL);
   ibus_prop_list_append(rime_engine->props, prop);
-  label = ibus_text_new_from_static_string("WebDAV 设置");
-  tips = ibus_text_new_from_static_string(_("WebDAV Settings"));
-  prop = ibus_property_new("settings",
-                           PROP_TYPE_NORMAL,
-                           label,
-                           IBUS_RIME_ICONS_DIR "/keyboard.png",
-                           tips,
-                           TRUE,
-                           TRUE,
-                           PROP_STATE_UNCHECKED,
-                           NULL);
-  ibus_prop_list_append(rime_engine->props, prop);
   label = ibus_text_new_from_static_string("齐我助手");
   tips = ibus_text_new_from_static_string(_("Open Qiwo Companion"));
   prop = ibus_property_new("companion",
@@ -704,13 +692,12 @@ static void ibus_rime_engine_property_activate (IBusEngine *engine,
     ibus_rime_sync_user_data();
     ibus_rime_engine_update(rime_engine);
   }
-  else if (!strcmp("settings", prop_name)) {
-    ibus_rime_open_webdav_settings();
-    ibus_rime_engine_update(rime_engine);
-  }
   else if (!strcmp("companion", prop_name)) {
-    /* 设置、方案管理与更新检查都归助手，与 Windows 一致（那边托盘里的
-       「WebDAV 同步设置」已经退役）。助手随安装包一起装，用户不需要另外装。 */
+    /* 设置、方案管理与更新检查都归助手，与 Windows 一致。原先面板上还有一条
+       「WebDAV 设置」拉起 qiwo-webdav-settings，助手把它的字段与动作都覆盖了
+       （0.1.5 起读写的是同一份 webdav.conf 与同一个钥匙环条目），已退役；
+       那个独立程序本身保留（仍安装、有 .desktop），作为助手缺席时的兜底。
+       助手随安装包一起装，用户不需要另外装。 */
     ibus_rime_open_companion();
     ibus_rime_engine_update(rime_engine);
   }

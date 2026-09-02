@@ -69,6 +69,16 @@ jobs:
             echo "::warning::分发仓里没有 companion-v* 发布，本次不内置助手"
             exit 0
           fi
+          # 面板的「WebDAV 设置」已退役，Linux 上设置只剩助手这一个入口。而助手在
+          # 0.1.5 之前用的是自己的一份 ini，跟引擎的 webdav.conf 互不相干——把那样的
+          # 助手打进包里，用户在助手里配的东西引擎看不见，等于没有设置入口。所以钉
+          # 一个最低版本：companion-v0.1.5 发布之前，lin 发不出去。
+          MIN=0.1.5
+          VER="${TAG#companion-v}"
+          if [ "$(printf '%s\n%s\n' "$MIN" "$VER" | sort -V | head -n 1)" != "$MIN" ]; then
+            echo "::error::助手 ${TAG} 低于最低要求 companion-v${MIN}（Linux 与引擎共用 webdav.conf 自 0.1.5 起）"
+            exit 1
+          fi
           gh release download "${TAG}" -R LeaWron/qiwo-releases -p '*_amd64.deb' -D /tmp/companion
           DEB=$(ls /tmp/companion/*.deb | head -n 1)
           dpkg-deb -x "${DEB}" /tmp/companion/root

@@ -9,7 +9,6 @@
 GType ibus_rime_engine_get_type();
 
 void ibus_rime_sync_user_data(void);
-void ibus_rime_open_webdav_settings(void);
 
 /* 定义在 rime_main.c（libnotify 在那里初始化）。更新检查的结果复用这条路径。 */
 void ibus_rime_show_message(const char* summary, const char* details);
