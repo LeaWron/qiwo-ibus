@@ -312,24 +312,6 @@ write_all_to_fd(gint fd, const gchar *data, gsize length)
   return TRUE;
 }
 
-static char* get_qiwo_settings_tool(void) {
-  static const char* paths[] = {
-#ifdef QIWO_SYNC_DIR
-    QIWO_SYNC_DIR "/qiwo-webdav-settings",
-#endif
-    "/usr/bin/qiwo-webdav-settings",
-    "/usr/local/bin/qiwo-webdav-settings",
-    "/usr/share/qiwo/qiwo-webdav-settings",
-    "/usr/local/share/qiwo/qiwo-webdav-settings",
-    NULL
-  };
-  for (int i = 0; paths[i]; i++) {
-    if (g_file_test(paths[i], G_FILE_TEST_IS_EXECUTABLE))
-      return g_strdup(paths[i]);
-  }
-  return NULL;
-}
-
 /* 助手随输入法一起安装（发布流程从分发仓抽 deb 里的二进制塞进 tarball），
    用户不需要另外装。找不到时给出可操作的提示，而不是静默失败。 */
 static char* get_qiwo_companion(void) {
@@ -382,27 +364,6 @@ void ibus_rime_open_companion(void) {
    用户全程不碰终端。win/mac 的同名菜单走的是 WinSparkle/Sparkle。 */
 void ibus_rime_check_update(void) {
   ibus_rime_launch_companion("--update-ime");
-}
-
-void ibus_rime_open_webdav_settings(void) {
-  char* tool = get_qiwo_settings_tool();
-  if (!tool) {
-    ibus_rime_show_message(_("Qiwo WebDAV settings unavailable"),
-                 _("qiwo-webdav-settings was not found."));
-    return;
-  }
-
-  gchar* argv[] = { tool, NULL };
-  GError* error = NULL;
-  if (!g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
-                     NULL, NULL, NULL, &error)) {
-    g_warning("Qiwo WebDAV settings launch failed: %s",
-              error ? error->message : "unknown");
-    ibus_rime_show_message(_("Qiwo WebDAV settings failed"),
-                 error ? error->message : _("Unable to launch settings."));
-    g_clear_error(&error);
-  }
-  g_free(tool);
 }
 
 static gboolean
