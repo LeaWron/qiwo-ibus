@@ -350,6 +350,11 @@ install(DIRECTORY "${QIWO_RIME_FROST_DIR}/" DESTINATION "${QIWO_RIME_DATA_DIR}"
 # 与 Windows 的 build.bat（LICENSE.rime-data.txt + QIWO-CHANGES.md）保持一致。
 install(FILES "${QIWO_RIME_FROST_DIR}/LICENSE"
   DESTINATION "${QIWO_RIME_DATA_DIR}" RENAME "LICENSE.rime-data.txt")
+# 平台层：桌面用 express_editor。数据仓根目录的 qiwo_platform.yaml 是移动端默认值
+#（fluid_editor），各方案 engine/processors 经 __include 引用它，缺失=方案编译失败；
+# 上面的 install(DIRECTORY) 已装入默认值，这里用桌面版本覆盖（install 规则按顺序执行）。
+install(FILES "${QIWO_RIME_FROST_DIR}/qiwo_platform.desktop.yaml"
+  DESTINATION "${QIWO_RIME_DATA_DIR}" RENAME "qiwo_platform.yaml")
 install(FILES "${QIWO_RIME_FROST_DIR}/QIWO-CHANGES.md" DESTINATION "${QIWO_RIME_DATA_DIR}")
 
 install(FILES ibus_rime.yaml DESTINATION "${QIWO_RIME_DATA_DIR}")
