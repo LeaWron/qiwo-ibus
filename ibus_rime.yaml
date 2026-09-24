@@ -49,10 +49,12 @@ style:
   inline_preedit: true
 
   # `preedit_style` specifies what to display as inline preedit text.
-  # display inline the input under conversion.
-  #preedit_style: composition
+  # display inline the input under conversion. This matches the Windows
+  # default (weasel.custom.yaml's style/preedit_type: composition), which
+  # editor plugins such as vscode's smart-ime rely on.
+  preedit_style: composition
   # preview the converted text.
-  preedit_style: preview
+  #preedit_style: preview
 
   # `cursor_type` specifies where the inline cursor is located.
   # inline cursor is at the insertion point.
