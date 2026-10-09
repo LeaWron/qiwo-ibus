@@ -96,3 +96,7 @@ CI 会对账，不一致直接失败。原因是 `/usr/share/qiwo/VERSION` 的�
 派生自 [rime/ibus-rime](https://github.com/rime/ibus-rime)，
 构建于 [librime](https://github.com/rime/librime) 之上，
 默认方案来自 [rime-frost](https://github.com/gaboolic/rime-frost)。
+
+### 助手发布基线
+
+内置齐我助手由 `companion.lock.json` 固定通用版本及源码提交。构建从三端齐全的正式通用发布下载，校验发布清单和 SHA-256；取用失败会停止发布，不再选择各自的“最新版本”或省略助手。更新基线时同步各端锁文件。
