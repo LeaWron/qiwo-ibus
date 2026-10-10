@@ -576,10 +576,10 @@ sync_ipc_accept_cb(GIOChannel *source, GIOCondition condition, gpointer user_dat
       gchar *output = NULL;
       gint status = 1;
       ok = g_spawn_sync(NULL, argv, NULL, 0, NULL, NULL, &output, NULL, &status, NULL)
-          && status == 0 && output && !strcmp(output, "qiwo-cleanup-v1\n");
+          && status == 0 && output && !strcmp(output, "qiwo-cleanup-v2\n");
       g_free(output);
     }
-    message = g_strdup(ok ? "qiwo-cleanup-v1" : "Input method needs an update");
+    message = g_strdup(ok ? "qiwo-cleanup-v2" : "Input method needs an update");
   } else if (used == 73 && !strncmp(request, "CLEANUP ", 8) && request[72] == '\n') {
     request[72] = 0;
     if (strspn(request + 8, "0123456789abcdef") == 64) ok = run_cleanup(request + 8, &message);
