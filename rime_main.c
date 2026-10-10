@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 // ibus-rime program entry
 
 #include "rime_config.h"
@@ -6,6 +9,7 @@
 #include <signal.h>
 #include <errno.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <glib.h>
 #include <glib-object.h>
@@ -29,6 +33,7 @@
 
 RimeApi *rime_api = NULL;
 static gint sync_ipc_fd = -1;
+static gboolean native_task_busy = FALSE;
 static guint sync_ipc_watch_id = 0;
 
 static const char* get_ibus_rime_user_data_dir(char *path) {
@@ -75,6 +80,7 @@ static void fill_traits(RimeTraits *traits) {
 }
 
 void ibus_rime_start(gboolean full_check) {
+  if (native_task_busy) return;
   char user_data_dir[512] = {0};
   get_ibus_rime_user_data_dir(user_data_dir);
   /* Qiwo's schema list, switcher hotkey and auto_commit_spacing switch used to
@@ -410,7 +416,7 @@ ibus_rime_redeploy_after_sync(GError **error)
 }
 
 static gboolean
-ibus_rime_run_webdav_sync(gchar **message_out)
+run_webdav_sync_unlocked(gchar **message_out)
 {
   if (message_out) {
     *message_out = NULL;
@@ -490,6 +496,36 @@ ibus_rime_run_webdav_sync(gchar **message_out)
   return ok;
 }
 
+static gboolean ibus_rime_run_webdav_sync(gchar **message) {
+  if (native_task_busy) { if (message) *message = g_strdup("Another native task is running"); return FALSE; }
+  native_task_busy = TRUE;
+  gboolean ok = run_webdav_sync_unlocked(message);
+  native_task_busy = FALSE;
+  return ok;
+}
+
+static gboolean run_cleanup(const gchar *id, gchar **message) {
+  if (native_task_busy || !rime_api || rime_api->is_maintenance_mode()) {
+    *message = g_strdup("Another sync, deployment or cleanup is running"); return FALSE;
+  }
+  native_task_busy = TRUE;
+  QiwoEffectiveWebDavSettings settings;
+  qiwo_effective_webdav_settings_init(&settings);
+  QiwoSyncCommandResult result;
+  qiwo_sync_command_result_init(&result);
+  GError *error = NULL;
+  char root[PATH_MAX];
+  get_ibus_rime_user_data_dir(root);
+  gboolean ok = qiwo_webdav_config_load_effective(&settings, &error) &&
+      qiwo_sync_command_run_cleanup(root, &settings, id, &result, &error);
+  *message = g_strdup(ok ? "Cleanup completed" : "Cleanup failed; scan again and inspect the backup");
+  g_clear_error(&error);
+  qiwo_sync_command_result_clear(&result);
+  qiwo_effective_webdav_settings_clear(&settings);
+  native_task_busy = FALSE;
+  return ok;
+}
+
 void ibus_rime_sync_user_data(void) {
   gchar *message = NULL;
   gboolean ok = ibus_rime_run_webdav_sync(&message);
@@ -514,8 +550,41 @@ sync_ipc_accept_cb(GIOChannel *source, GIOCondition condition, gpointer user_dat
     return G_SOURCE_CONTINUE;
   }
 
+  struct timeval timeout = {5, 0};
+  setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+  struct ucred peer;
+  socklen_t peer_size = sizeof(peer);
+  if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &peer, &peer_size) || peer.uid != getuid()) {
+    close(client_fd); return G_SOURCE_CONTINUE;
+  }
+  gchar request[128] = {0};
+  gsize used = 0;
+  while (used < sizeof(request) - 1) {
+    ssize_t count = read(client_fd, request + used, sizeof(request) - 1 - used);
+    if (count < 0 && errno == EINTR) continue;
+    if (count <= 0) break;
+    used += count;
+  }
   gchar *message = NULL;
-  gboolean ok = ibus_rime_run_webdav_sync(&message);
+  gboolean ok = FALSE;
+  if (used == 5 && !strcmp(request, "SYNC\n")) {
+    ok = ibus_rime_run_webdav_sync(&message);
+  } else if (used == 5 && !strcmp(request, "CAPS\n")) {
+    g_autofree gchar *tool = qiwo_sync_command_find_tool();
+    if (tool) {
+      gchar *argv[] = {tool, "cleanup-capability", NULL};
+      gchar *output = NULL;
+      gint status = 1;
+      ok = g_spawn_sync(NULL, argv, NULL, 0, NULL, NULL, &output, NULL, &status, NULL)
+          && status == 0 && output && !strcmp(output, "qiwo-cleanup-v1\n");
+      g_free(output);
+    }
+    message = g_strdup(ok ? "qiwo-cleanup-v1" : "Input method needs an update");
+  } else if (used == 73 && !strncmp(request, "CLEANUP ", 8) && request[72] == '\n') {
+    request[72] = 0;
+    if (strspn(request + 8, "0123456789abcdef") == 64) ok = run_cleanup(request + 8, &message);
+  }
+  if (!message) message = g_strdup("Invalid native request");
   g_autofree gchar *response =
       g_strdup_printf("%s\n%s\n",
                       ok ? "OK" : "ERROR",

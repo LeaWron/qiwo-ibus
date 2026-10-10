@@ -100,10 +100,11 @@ qiwo_sync_command_build_argv(const gchar *tool_path,
   return (gchar **)g_ptr_array_free(argv, FALSE);
 }
 
-gboolean
-qiwo_sync_command_run_sync(const gchar *rime_user_dir,
+static gboolean
+run_command(const gchar *rime_user_dir,
                            const QiwoEffectiveWebDavSettings *settings,
                            gboolean dry_run,
+                           const gchar *request_id,
                            QiwoSyncCommandResult *result,
                            GError **error)
 {
@@ -128,6 +129,16 @@ qiwo_sync_command_run_sync(const gchar *rime_user_dir,
                 QIWO_SYNC_COMMAND_ERROR_INVALID_SETTINGS,
                 "Unable to build qiwo-rime-sync arguments.");
     return FALSE;
+  }
+
+  if (request_id) {
+    gsize count = g_strv_length(argv);
+    argv = g_realloc_n(argv, count + 3, sizeof(gchar *));
+    g_free(argv[1]);
+    argv[1] = g_strdup("cleanup-residuals");
+    argv[count] = g_strdup("--request-id");
+    argv[count + 1] = g_strdup(request_id);
+    argv[count + 2] = NULL;
   }
 
   g_autoptr(GSubprocessLauncher) launcher = g_subprocess_launcher_new(
@@ -163,6 +174,19 @@ qiwo_sync_command_run_sync(const gchar *rime_user_dir,
   }
 
   return TRUE;
+}
+
+gboolean qiwo_sync_command_run_sync(const gchar *root,
+    const QiwoEffectiveWebDavSettings *settings, gboolean dry_run,
+    QiwoSyncCommandResult *result, GError **error) {
+  return run_command(root, settings, dry_run, NULL, result, error);
+}
+
+gboolean qiwo_sync_command_run_cleanup(const gchar *root,
+    const QiwoEffectiveWebDavSettings *settings, const gchar *id,
+    QiwoSyncCommandResult *result, GError **error) {
+  if (!id || strlen(id) != 64 || strspn(id, "0123456789abcdef") != 64) return FALSE;
+  return run_command(root, settings, FALSE, id, result, error);
 }
 
 gboolean

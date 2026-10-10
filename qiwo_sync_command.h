@@ -40,6 +40,11 @@ gboolean qiwo_sync_command_run_sync(const gchar *rime_user_dir,
                                     gboolean dry_run,
                                     QiwoSyncCommandResult *result,
                                     GError **error);
+gboolean qiwo_sync_command_run_cleanup(const gchar *rime_user_dir,
+                                      const QiwoEffectiveWebDavSettings *settings,
+                                      const gchar *request_id,
+                                      QiwoSyncCommandResult *result,
+                                      GError **error);
 gboolean qiwo_sync_command_run_full_sync(const gchar *rime_user_dir,
                                          const QiwoEffectiveWebDavSettings *settings,
                                          QiwoSyncCommandHook export_hook,
