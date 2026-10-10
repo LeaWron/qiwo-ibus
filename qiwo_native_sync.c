@@ -24,7 +24,7 @@ typedef struct {
 static Job *job;
 static gchar *root_dir;
 static guint timer_id;
-static gboolean dictionary_busy;
+static gint dictionary_busy;
 static gint native_success;
 static gint worker_done = 1;
 static gint worker_result;
@@ -86,7 +86,7 @@ static void start_worker(void);
 static void completed(GObject *source, GAsyncResult *result, gpointer data) {
   (void)source;(void)data;
   gboolean ok = g_task_propagate_boolean(G_TASK(result), NULL);
-  dictionary_busy = FALSE;
+  g_atomic_int_set(&dictionary_busy, FALSE);
   if (job->stage == MERGING || job->stage == DEPLOYING) {
     acknowledge(ok);
     if (job->stage == DEPLOYING && ok) ibus_rime_load_settings();
@@ -125,27 +125,27 @@ static gboolean tick(gpointer unused) {
   if (job->stage != WAIT_EXPORT && job->stage != WAIT_MERGE && job->stage != WAIT_DEPLOY) return G_SOURCE_CONTINUE;
   if (cancelled()) { finish(FALSE);return G_SOURCE_REMOVE; }
   if (rime_api->is_maintenance_mode() || !ibus_rime_input_idle()) return G_SOURCE_CONTINUE;
-  dictionary_busy = TRUE;g_atomic_int_set(&native_success, 0);
+  g_atomic_int_set(&dictionary_busy, TRUE);g_atomic_int_set(&native_success, 0);
   if (job->stage == WAIT_EXPORT) {
     rime_api->cleanup_all_sessions();job->stage = EXPORTING;phase("exporting");start_worker();
   } else {
     const gboolean deploy = job->stage == WAIT_DEPLOY;
     if (control("apply-state", "--kind", deploy ? "deploy" : "merge", &job->token) != 0) {
-      dictionary_busy = FALSE;finish(FALSE);return G_SOURCE_REMOVE;
+      g_atomic_int_set(&dictionary_busy, FALSE);finish(FALSE);return G_SOURCE_REMOVE;
     }
     job->stage = deploy ? DEPLOYING : MERGING;phase(deploy ? "deploying" : "merging");
     rime_api->cleanup_all_sessions();
-    const gboolean started = deploy ? rime_api->start_maintenance(TRUE) : rime_api->sync_user_data();
-    if (!started) { acknowledge(FALSE);dictionary_busy = FALSE;finish(FALSE);return G_SOURCE_REMOVE; }
+    const gboolean started = deploy ? rime_api->start_maintenance(TRUE) : qiwo_rime_start_snapshot_merge(rime_api);
+    if (!started) { acknowledge(FALSE);g_atomic_int_set(&dictionary_busy, FALSE);finish(FALSE);return G_SOURCE_REMOVE; }
     start_worker();
   }
   return G_SOURCE_CONTINUE;
 }
 void qiwo_native_sync_init(const gchar *root) { g_free(root_dir);root_dir = g_strdup(root); }
 gboolean qiwo_native_sync_busy(void) { return job != NULL; }
-gboolean qiwo_native_dictionary_busy(void) { return dictionary_busy; }
+gboolean qiwo_native_dictionary_busy(void) { return g_atomic_int_get(&dictionary_busy); }
 gboolean qiwo_native_sync_notification(const gchar *value) {
-  if (!dictionary_busy) return FALSE;
+  if (!g_atomic_int_get(&dictionary_busy)) return FALSE;
   if (!strcmp(value, "success")) g_atomic_int_set(&native_success, 1);
   if (!strcmp(value, "failure")) g_atomic_int_set(&native_success, -1);
   return TRUE;
