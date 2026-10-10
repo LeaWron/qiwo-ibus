@@ -295,6 +295,7 @@ set(IBUS_RIME_SRC
   rime_settings.c
   qiwo_webdav_config.c
   qiwo_sync_command.c
+  qiwo_native_sync.c
   qiwo_sync_ipc.c
   qiwo_input_format_bridge.c)
 add_executable(ibus-engine-rime ${IBUS_RIME_SRC})

@@ -21,6 +21,8 @@
 #include "rime_settings.h"
 #include "qiwo_sync_command.h"
 #include "qiwo_sync_ipc.h"
+#include "qiwo_native_sync.h"
+#include "qiwo-sync-core/native/rime_sync.h"
 #include "qiwo_webdav_config.h"
 
 // TODO:
@@ -56,6 +58,7 @@ static void notification_handler(void* context_object,
                                  const char* message_type,
                                  const char* message_value) {
   if (!strcmp(message_type, "deploy")) {
+    if (qiwo_native_sync_notification(message_value)) return;
     if (!strcmp(message_value, "start")) {
       ibus_rime_show_message(_("Rime is under maintenance ..."), NULL);
     }
@@ -80,7 +83,7 @@ static void fill_traits(RimeTraits *traits) {
 }
 
 void ibus_rime_start(gboolean full_check) {
-  if (native_task_busy) return;
+  if (native_task_busy || qiwo_native_sync_busy()) return;
   char user_data_dir[512] = {0};
   get_ibus_rime_user_data_dir(user_data_dir);
   /* Qiwo's schema list, switcher hotkey and auto_commit_spacing switch used to
@@ -104,9 +107,11 @@ void ibus_rime_start(gboolean full_check) {
   ibus_rime_traits.user_data_dir = user_data_dir;
 
   rime_api->initialize(&ibus_rime_traits);
-  if (rime_api->start_maintenance((Bool)(full_check || first_run))) {
+  if ((full_check || !qiwo_rime_has_pending_deployment(rime_api, user_data_dir)) &&
+      rime_api->start_maintenance((Bool)(full_check || first_run))) {
     // update frontend config
-    rime_api->deploy_config_file("ibus_rime.yaml", "config_version");
+    if (!qiwo_rime_has_pending_deployment(rime_api, user_data_dir))
+      rime_api->deploy_config_file("ibus_rime.yaml", "config_version");
   }
 }
 
@@ -161,19 +166,14 @@ static void rime_with_ibus() {
   ibus_rime_load_settings();
 
   // 安装自动同步词库定时器
-  guint auto_sync_timer_id = 0;
-  if (g_ibus_rime_settings.auto_sync_interval_seconds > 0) {
-    auto_sync_timer_id = g_timeout_add_seconds(
-        g_ibus_rime_settings.auto_sync_interval_seconds,
-        auto_sync_callback, NULL);
-    g_debug("auto-sync timer installed: %u seconds",
-            g_ibus_rime_settings.auto_sync_interval_seconds);
-  }
-
+  guint auto_sync_timer_id = g_timeout_add_seconds(5, auto_sync_callback, NULL);
+  char native_root[PATH_MAX]; get_ibus_rime_user_data_dir(native_root);
+  qiwo_native_sync_init(native_root);
   start_sync_ipc_server();
 
   ibus_main();
 
+  qiwo_native_sync_shutdown();
   stop_sync_ipc_server();
 
   if (auto_sync_timer_id > 0) {
@@ -192,7 +192,7 @@ static void sigterm_cb(int sig) {
   ibus_quit();
 }
 
-static void qiwo_ensure_installation_yaml(const char* user_data_dir,
+void qiwo_ensure_installation_yaml(const char* user_data_dir,
                                           const char* device_id) {
   char file_path[PATH_MAX];
   snprintf(file_path, sizeof(file_path), "%s/installation.yaml",
@@ -289,11 +289,19 @@ static void qiwo_ensure_installation_yaml(const char* user_data_dir,
 }
 
 static gboolean auto_sync_callback(gpointer user_data) {
-  if (g_ibus_rime_settings.auto_sync_interval_seconds == 0)
-    return G_SOURCE_REMOVE;
-
-  ibus_rime_sync_user_data();
+  (void)user_data;
+  static guint configured_minutes;
+  static gint64 deadline;
+  static gboolean running;
+  guint minutes = qiwo_webdav_config_get_effective_auto_sync_interval_minutes(NULL, NULL);
+  gint64 now = g_get_monotonic_time();
+  if (minutes != configured_minutes) { configured_minutes = minutes;deadline = now + (gint64)minutes * 60000000; }
+  if (running && !qiwo_native_sync_busy()) { running = FALSE;deadline = now + (gint64)minutes * 60000000; }
+  if (minutes && !running && now >= deadline && !native_task_busy && !qiwo_native_sync_busy()) {
+    if (qiwo_native_sync_start("sync", NULL)) running = TRUE;
+  }
   return G_SOURCE_CONTINUE;
+
 }
 
 static gboolean
@@ -372,140 +380,16 @@ void ibus_rime_check_update(void) {
   ibus_rime_launch_companion("--update-ime");
 }
 
-static gboolean
-rime_sync_user_data_hook(gpointer user_data, GError **error)
-{
-  (void)user_data;
-  if (!rime_api) {
-    g_set_error(error, QIWO_SYNC_COMMAND_ERROR,
-                QIWO_SYNC_COMMAND_ERROR_RIME_SYNC_FAILED,
-                "Rime API is not initialized.");
-    return FALSE;
-  }
-
-  if (!rime_api->sync_user_data()) {
-    g_set_error(error, QIWO_SYNC_COMMAND_ERROR,
-                QIWO_SYNC_COMMAND_ERROR_RIME_SYNC_FAILED,
-                "Rime sync_user_data failed.");
-    return FALSE;
-  }
-  rime_api->join_maintenance_thread();
-  return TRUE;
-}
-
-static gboolean
-ibus_rime_redeploy_after_sync(GError **error)
-{
-  if (!rime_api) {
-    g_set_error(error, QIWO_SYNC_COMMAND_ERROR,
-                QIWO_SYNC_COMMAND_ERROR_RIME_SYNC_FAILED,
-                "Rime API is not initialized.");
-    return FALSE;
-  }
-
-  if (!rime_api->start_maintenance((Bool)TRUE)) {
-    g_set_error_literal(error, QIWO_SYNC_COMMAND_ERROR,
-                        QIWO_SYNC_COMMAND_ERROR_RIME_SYNC_FAILED,
-                        "Rime redeploy did not start.");
-    return FALSE;
-  }
-  rime_api->deploy_config_file("ibus_rime.yaml", "config_version");
-  rime_api->join_maintenance_thread();
-  ibus_rime_load_settings();
-  return TRUE;
-}
-
-static gboolean
-run_webdav_sync_unlocked(gchar **message_out)
-{
-  if (message_out) {
-    *message_out = NULL;
-  }
-
-  char user_data_dir[PATH_MAX];
-  get_ibus_rime_user_data_dir(user_data_dir);
-
-  QiwoEffectiveWebDavSettings settings;
-  qiwo_effective_webdav_settings_init(&settings);
-  GError* error = NULL;
-  if (!qiwo_webdav_config_load_effective(&settings, &error)) {
-    g_warning("Qiwo WebDAV config load failed: %s",
-              error ? error->message : "unknown");
-    if (message_out) {
-      *message_out = g_strdup(error ? error->message :
-                              _("Unable to load settings."));
-    }
-    g_clear_error(&error);
-    qiwo_effective_webdav_settings_clear(&settings);
-    return FALSE;
-  }
-  if (!settings.device_id || !settings.device_id[0]) {
-    g_free(settings.device_id);
-    settings.device_id = g_strdup(g_get_host_name());
-  }
-  g_debug("Qiwo WebDAV panel sync uses effective settings");
-
-  // Ensure installation.yaml sync config
-  qiwo_ensure_installation_yaml(user_data_dir, settings.device_id);
-
-  QiwoSyncCommandResult result;
-  qiwo_sync_command_result_init(&result);
-  gboolean ok = qiwo_sync_command_run_full_sync(
-      user_data_dir,
-      &settings,
-      rime_sync_user_data_hook,
-      rime_sync_user_data_hook,
-      NULL,
-      &result,
-      &error);
-
-  if (!ok) {
-    const gchar* details = error ? error->message :
-        (result.stderr_text ? result.stderr_text : _("Unknown error."));
-    g_warning("Qiwo WebDAV sync failed: %s", details);
-    if (message_out) {
-      *message_out = g_strdup(details);
-    }
-  } else {
-    GError *deploy_error = NULL;
-    ok = ibus_rime_redeploy_after_sync(&deploy_error);
-    if (!ok) {
-      const gchar *details = deploy_error ? deploy_error->message :
-          _("Unknown error.");
-      g_warning("Qiwo Rime redeploy failed after WebDAV sync: %s", details);
-      if (message_out) {
-        *message_out = g_strdup_printf(
-            "Sync completed, but Rime redeploy failed: %s", details);
-      }
-      g_clear_error(&deploy_error);
-    } else if (message_out) {
-      g_autofree gchar *summary = g_strdup(
-          result.stdout_text && result.stdout_text[0] ?
-          result.stdout_text : _("Sync completed."));
-      g_strstrip(summary);
-      *message_out = g_strdup_printf(
-          "%s\n%s",
-          summary[0] ? summary : _("Sync completed."),
-          _("Rime redeployed."));
-    }
-  }
-
-  g_clear_error(&error);
-  qiwo_sync_command_result_clear(&result);
-  qiwo_effective_webdav_settings_clear(&settings);
-  return ok;
-}
-
 static gboolean ibus_rime_run_webdav_sync(gchar **message) {
-  if (native_task_busy) { if (message) *message = g_strdup("Another native task is running"); return FALSE; }
-  native_task_busy = TRUE;
-  gboolean ok = run_webdav_sync_unlocked(message);
-  native_task_busy = FALSE;
-  return ok;
+  if (native_task_busy) return FALSE;
+  return qiwo_native_sync_start("sync", message);
+}
+void ibus_rime_request_deploy(void) {
+  if (!native_task_busy) qiwo_native_sync_start("deploy", NULL);
 }
 
 static gboolean run_cleanup(const gchar *id, gchar **message) {
-  if (native_task_busy || !rime_api || rime_api->is_maintenance_mode()) {
+  if (native_task_busy || qiwo_native_sync_busy() || !rime_api || rime_api->is_maintenance_mode()) {
     *message = g_strdup("Another sync, deployment or cleanup is running"); return FALSE;
   }
   native_task_busy = TRUE;
@@ -528,12 +412,9 @@ static gboolean run_cleanup(const gchar *id, gchar **message) {
 
 void ibus_rime_sync_user_data(void) {
   gchar *message = NULL;
-  gboolean ok = ibus_rime_run_webdav_sync(&message);
-  ibus_rime_show_message(ok ? _("Qiwo WebDAV sync complete") :
-                    _("Qiwo WebDAV sync failed"),
-               message && message[0] ? message :
-               (ok ? _("Sync completed.") : _("Unknown error.")));
+  ibus_rime_run_webdav_sync(&message);
   g_free(message);
+
 }
 
 static gboolean
@@ -569,6 +450,10 @@ sync_ipc_accept_cb(GIOChannel *source, GIOCondition condition, gpointer user_dat
   gboolean ok = FALSE;
   if (used == 5 && !strcmp(request, "SYNC\n")) {
     ok = ibus_rime_run_webdav_sync(&message);
+  } else if (!strcmp(request, "MERGE\n") || !strcmp(request, "DEPLOY\n")) {
+    ok = !native_task_busy && qiwo_native_sync_start(request[0] == 'M' ? "merge" : "deploy", &message);
+  } else if (!strcmp(request, "SYNCAPPLY\n")) {
+    message = g_strdup("qiwo-sync-apply-v1");ok = TRUE;
   } else if (used == 5 && !strcmp(request, "CAPS\n")) {
     g_autofree gchar *tool = qiwo_sync_command_find_tool();
     if (tool) {

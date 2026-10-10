@@ -31,28 +31,12 @@ grep -q 'qiwo-sync-core/Cargo.toml' "$cmake_file" || {
   exit 1
 }
 
-grep -q 'qiwo_sync_command_run_full_sync' "$rime_main_file" || {
-  echo "engine sync no longer runs the shared full sync flow" >&2
+grep -q 'qiwo_native_sync_start' "$rime_main_file" || {
+  echo "engine must delegate to the native background sync state machine" >&2
   exit 1
 }
-
-grep -q 'rime_api->sync_user_data()' "$rime_main_file" || {
-  echo "engine full sync no longer calls Rime sync_user_data" >&2
-  exit 1
-}
-
-grep -q 'join_maintenance_thread' "$rime_main_file" || {
-  echo "engine full sync should wait for Rime user dictionary export/import" >&2
-  exit 1
-}
-
-grep -q 'ibus_rime_redeploy_after_sync' "$rime_main_file" || {
-  echo "engine full sync no longer redeploys Rime after WebDAV sync" >&2
-  exit 1
-}
-
-grep -q 'start_maintenance((Bool)TRUE)' "$rime_main_file" || {
-  echo "engine full sync should trigger a full Rime redeploy after sync" >&2
+grep -q 'qiwo_native_sync.c' "$cmake_file" || {
+  echo "native background state machine is missing from the input method target" >&2
   exit 1
 }
 
@@ -87,7 +71,7 @@ if grep -q 'sync_user_data' "$settings_file"; then
   exit 1
 fi
 
-grep -q 'ibus_rime_sync_user_data();' "$rime_main_file" || {
+grep -q 'qiwo_native_sync_start("sync"' "$rime_main_file" || {
   echo "auto-sync or panel path no longer calls ibus_rime_sync_user_data" >&2
   exit 1
 }

@@ -3,6 +3,7 @@
 #include <rime_api.h>
 #include "qiwo_input_format_bridge.h"
 #include "rime_engine.h"
+#include "qiwo_native_sync.h"
 #include "rime_settings.h"
 
 // TODO:
@@ -76,6 +77,23 @@ static gboolean ibus_rime_engine_maybe_commit_direct_text(
     guint keyval,
     guint modifiers);
 
+static GList *rime_contexts;
+static gint64 last_input_activity;
+void ibus_rime_note_input_activity(void) { last_input_activity = g_get_monotonic_time(); }
+gboolean ibus_rime_input_idle(void) {
+  if (g_get_monotonic_time() - last_input_activity < 5000000) return FALSE;
+  for (GList *item = rime_contexts; item; item = item->next) {
+    IBusRimeEngine *engine = item->data;
+    RIME_STRUCT(RimeContext, context);
+    if (engine->session_id && rime_api->get_context(engine->session_id, &context)) {
+      gboolean composing = context.composition.length > 0 || context.menu.num_candidates > 0;
+      rime_api->free_context(&context);
+      if (composing) return FALSE;
+    }
+  }
+  return TRUE;
+}
+
 G_DEFINE_TYPE (IBusRimeEngine, ibus_rime_engine, IBUS_TYPE_ENGINE)
 
 static void
@@ -102,6 +120,7 @@ ibus_rime_engine_class_init (IBusRimeEngineClass *klass)
 static void
 ibus_rime_create_session (IBusRimeEngine *rime_engine)
 {
+  if (qiwo_native_dictionary_busy() || rime_api->is_maintenance_mode()) return;
   rime_engine->session_id = rime_api->create_session();
   Bool inline_caret =
       g_ibus_rime_settings.embed_preedit_text &&
@@ -116,6 +135,7 @@ ibus_rime_create_session (IBusRimeEngine *rime_engine)
 static void
 ibus_rime_engine_init (IBusRimeEngine *rime_engine)
 {
+  rime_contexts = g_list_prepend(rime_contexts, rime_engine);
   ibus_rime_create_session(rime_engine);
 
   RIME_STRUCT_INIT(RimeStatus, rime_engine->status);
@@ -196,7 +216,8 @@ ibus_rime_engine_init (IBusRimeEngine *rime_engine)
 static void
 ibus_rime_engine_destroy (IBusRimeEngine *rime_engine)
 {
-  if (rime_engine->session_id) {
+  rime_contexts = g_list_remove(rime_contexts, rime_engine);
+  if (rime_engine->session_id && !qiwo_native_dictionary_busy()) {
     rime_api->destroy_session(rime_engine->session_id);
     rime_engine->session_id = 0;
   }
@@ -325,6 +346,7 @@ static void ibus_rime_update_status(IBusRimeEngine *rime_engine,
 
 static void ibus_rime_engine_update(IBusRimeEngine *rime_engine)
 {
+  if (qiwo_native_dictionary_busy()) return;
   // update properties
   RIME_STRUCT(RimeStatus, status);
   if (rime_api->get_status(rime_engine->session_id, &status)) {
@@ -567,6 +589,8 @@ ibus_rime_engine_process_key_event (IBusEngine *engine,
                                     guint       keycode,
                                     guint       modifiers)
 {
+  ibus_rime_note_input_activity();
+  if (qiwo_native_dictionary_busy() || rime_api->is_maintenance_mode()) return FALSE;
   // ignore super key, @see ibus_engine_filter_key_event
   if (modifiers & (IBUS_SUPER_MASK | IBUS_MOD4_MASK)) {
     return FALSE;
@@ -684,9 +708,7 @@ static void ibus_rime_engine_property_activate (IBusEngine *engine,
   extern void ibus_rime_stop();
   IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
   if (!strcmp("deploy", prop_name)) {
-    ibus_rime_stop();
-    ibus_rime_start(TRUE);
-    ibus_rime_engine_update(rime_engine);
+    ibus_rime_request_deploy();
   }
   else if (!strcmp("sync", prop_name)) {
     ibus_rime_sync_user_data();
