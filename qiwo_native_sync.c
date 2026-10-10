@@ -27,6 +27,7 @@ static guint timer_id;
 static gboolean dictionary_busy;
 static gint native_success;
 static gint worker_done = 1;
+static gint worker_result;
 
 static gint control(const gchar *command, const gchar *option, const gchar *value, gchar **output) {
   g_autofree gchar *tool = qiwo_sync_command_find_tool();
@@ -77,6 +78,7 @@ static void worker(GTask *task, gpointer source, gpointer data, GCancellable *ca
     ok = g_atomic_int_get(&native_success) == 1;
     if (ok && current->stage == DEPLOYING) ok = rime_api->deploy_config_file("ibus_rime.yaml", "config_version");
   }
+  g_atomic_int_set(&worker_result, ok);
   g_atomic_int_set(&worker_done, 1);
   g_task_return_boolean(task, ok);
 }
@@ -177,6 +179,6 @@ void qiwo_native_sync_shutdown(void) {
   if (!job) return;
   if (job->process && job->stage == NETWORK) { g_subprocess_send_signal(job->process, SIGTERM);g_subprocess_wait(job->process, NULL, NULL); }
   while (!g_atomic_int_get(&worker_done)) g_usleep(10000);
-  if (job->stage == MERGING || job->stage == DEPLOYING) acknowledge(g_atomic_int_get(&native_success) == 1);
+  if (job->stage == MERGING || job->stage == DEPLOYING) acknowledge(g_atomic_int_get(&worker_result) == 1);
   phase("cancelled");
 }

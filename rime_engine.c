@@ -81,6 +81,7 @@ static GList *rime_contexts;
 static gint64 last_input_activity;
 void ibus_rime_note_input_activity(void) { last_input_activity = g_get_monotonic_time(); }
 gboolean ibus_rime_input_idle(void) {
+  if (qiwo_native_dictionary_busy()) return FALSE;
   if (g_get_monotonic_time() - last_input_activity < 5000000) return FALSE;
   for (GList *item = rime_contexts; item; item = item->next) {
     IBusRimeEngine *engine = item->data;
@@ -263,6 +264,7 @@ ibus_rime_engine_focus_out (IBusEngine *engine)
 static void
 ibus_rime_engine_reset (IBusEngine *engine)
 {
+  if (qiwo_native_dictionary_busy()) return;
   IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
 
   if (rime_engine->session_id) {
@@ -282,6 +284,7 @@ ibus_rime_engine_enable (IBusEngine *engine)
 static void
 ibus_rime_engine_disable (IBusEngine *engine)
 {
+  if (qiwo_native_dictionary_busy()) return;
   IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
   if (rime_engine->session_id) {
     rime_api->destroy_session(rime_engine->session_id);
@@ -730,6 +733,8 @@ static void ibus_rime_engine_property_activate (IBusEngine *engine,
     ibus_rime_engine_update(rime_engine);
   }
   else if (!strcmp("InputMode", prop_name)) {
+    if (qiwo_native_dictionary_busy()) return;
+    ibus_rime_note_input_activity();
     rime_api->set_option(
         rime_engine->session_id, "ascii_mode",
         !rime_api->get_option(rime_engine->session_id, "ascii_mode"));
@@ -804,6 +809,8 @@ static void ibus_rime_engine_candidate_clicked (IBusEngine *engine,
                                                 guint button,
                                                 guint state)
 {
+  ibus_rime_note_input_activity();
+  if (qiwo_native_dictionary_busy()) return;
   IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
   if (RIME_API_AVAILABLE(rime_api, select_candidate)) {
     RIME_STRUCT(RimeContext, context);
@@ -822,6 +829,8 @@ static void ibus_rime_engine_candidate_clicked (IBusEngine *engine,
 
 static void ibus_rime_engine_page_up (IBusEngine *engine)
 {
+  ibus_rime_note_input_activity();
+  if (qiwo_native_dictionary_busy()) return;
     IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
     rime_api->process_key(rime_engine->session_id, IBUS_KEY_Page_Up, 0);
     ibus_rime_engine_update(rime_engine);
@@ -829,6 +838,8 @@ static void ibus_rime_engine_page_up (IBusEngine *engine)
 
 static void ibus_rime_engine_page_down (IBusEngine *engine)
 {
+  ibus_rime_note_input_activity();
+  if (qiwo_native_dictionary_busy()) return;
     IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
     rime_api->process_key(rime_engine->session_id, IBUS_KEY_Page_Down, 0);
     ibus_rime_engine_update(rime_engine);
