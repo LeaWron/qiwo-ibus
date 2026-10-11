@@ -9,7 +9,7 @@ project(qiwo-ibus)
 # 所以 Linux 从 0.1.0 起，而不是跟着 Windows 的 0.2.x。
 #
 # 发版时改这里，并打同版本的 tag：git tag lin-v0.1.0
-set(qiwo_ibus_version 0.1.6)
+set(qiwo_ibus_version 0.1.7)
 
 option(BUILD_STATIC "Build Rime using static libraries" OFF)
 option(BUILD_TESTING "Build qiwo-ibus tests" ON)
