@@ -1,6 +1,127 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# BEGIN GENERATED QIWO GRAMMAR
+# Generated from qiwo-releases/updates/grammar-models.json; no network at startup.
+QIWO_MODEL_FILENAME=wanxiang-lts-zh-hans.gram
+QIWO_MODEL_SHA256=9dee9f9135e46dd953cfd4d233d566d839f2447738503d6047211b2313ef8bf6
+QIWO_MODEL_URL=https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram
+
+qiwo_grammar_init() {
+  grammar_mode=ask
+  grammar_explicit=0
+  grammar_file="${QIWO_GRAMMAR_FILE:-}"
+  grammar_mirror="${QIWO_GRAMMAR_MIRROR:-}"
+  grammar_skip_sha256=0
+  if [[ -n "$grammar_file" ]]; then
+    grammar_mode=file
+    grammar_explicit=1
+  elif [[ "${QIWO_INSTALL_GRAMMAR:-}" == 1 ]]; then
+    grammar_mode=download
+    grammar_explicit=1
+  elif [[ -n "${QIWO_INSTALL_GRAMMAR:-}" ]]; then
+    grammar_mode=off
+    grammar_explicit=1
+  fi
+}
+
+qiwo_grammar_priv() {
+  if [[ -w "$grammar_target" || "$(id -u)" -eq 0 ]]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+qiwo_grammar_prepare() (
+  # The subshell owns its cleanup trap, without changing the main installer's traps.
+  local work actual url
+  work="$(mktemp -d "${TMPDIR:-/tmp}/qiwo-grammar.XXXXXX")" || return 1
+  trap 'rm -rf "$work"' EXIT
+  if [[ "$grammar_mode" == file ]]; then
+    cp -- "$grammar_file" "$work/model" || return 1
+  else
+    url="$QIWO_MODEL_URL"
+    if [[ -n "$grammar_mirror" ]]; then
+      url="${grammar_mirror%/}/$url"
+    fi
+    curl -fSL --connect-timeout 20 --max-time 1800 --retry 2 \
+      --output "$work/model" "$url" || return 1
+  fi
+  # A bypass is permitted only for explicit local imports, never downloads.
+  if [[ "$grammar_mode" != file || "$grammar_skip_sha256" != 1 ]]; then
+    if [[ "$grammar_hash_tool" == shasum ]]; then
+      actual="$(shasum -a 256 "$work/model")" || return 1
+    else
+      actual="$(sha256sum "$work/model")" || return 1
+    fi
+    actual="${actual%% *}"
+    if [[ "$actual" != "$QIWO_MODEL_SHA256" ]]; then
+      echo "ERROR: grammar SHA-256 mismatch (expected $QIWO_MODEL_SHA256, got $actual)" >&2
+      return 1
+    fi
+  else
+    echo "WARNING: skipping SHA-256 for the explicitly supplied local grammar file." >&2
+  fi
+  [[ -s "$work/model" ]] || return 1
+  cat > "$work/config" <<'QIWO_GRAMMAR_CONFIG'
+grammar:
+  language: wanxiang-lts-zh-hans
+  collocation_max_length: 6
+  collocation_min_length: 2
+  collocation_penalty: -14
+  non_collocation_penalty: -6
+  weak_collocation_penalty: -100
+  rear_penalty: -18
+QIWO_GRAMMAR_CONFIG
+  qiwo_grammar_priv mkdir -p "$grammar_target" || return 1
+  # Stage on the destination filesystem. Enable the configuration only after
+  # the model is installed; restore an earlier model if the config swap fails.
+  qiwo_grammar_priv bash -s -- "$grammar_target" "$QIWO_MODEL_FILENAME" \
+    "$work/model" "$work/config" <<'QIWO_GRAMMAR_COMMIT'
+set -euo pipefail
+root="$1"
+name="$2"
+txn="$(mktemp -d "$root/.qiwo-grammar.XXXXXX")"
+trap 'rm -rf "$txn"' EXIT
+cp "$3" "$txn/model"
+cp "$4" "$txn/config"
+chmod 644 "$txn/model" "$txn/config"
+if [[ -e "$root/$name" ]]; then
+  mv "$root/$name" "$txn/previous-model"
+fi
+if ! mv "$txn/model" "$root/$name"; then
+  [[ ! -e "$txn/previous-model" ]] || mv "$txn/previous-model" "$root/$name"
+  exit 1
+fi
+if ! mv "$txn/config" "$root/qiwo_grammar.yaml"; then
+  rm -f "$root/$name"
+  [[ ! -e "$txn/previous-model" ]] || mv "$txn/previous-model" "$root/$name"
+  exit 1
+fi
+QIWO_GRAMMAR_COMMIT
+)
+
+qiwo_grammar_install() {
+  grammar_target="$1"
+  local answer=""
+  if [[ "$grammar_mode" == ask ]]; then
+    grammar_mode=off
+    if [[ "$grammar_explicit" == 0 && -t 0 ]]; then
+      read -r -p "是否联网下载万象长句语法模型（~366 MB，可显著提升长句准确率）？[y/N] " answer || answer=""
+      case "$answer" in y|Y|yes|YES|Yes) grammar_mode=download ;; esac
+    fi
+  fi
+  [[ "$grammar_mode" != off ]] || return 0
+  if qiwo_grammar_prepare; then
+    echo "==> Wanxiang grammar installed: $grammar_target/$QIWO_MODEL_FILENAME"
+  else
+    echo "WARNING: 模型安装失败，已保留默认离线模式，主程序安装不受影响。" >&2
+  fi
+  return 0
+}
+# END GENERATED QIWO GRAMMAR
+
 usage() {
   cat <<'EOF'
 Usage: ./install-linux.sh [options]
@@ -14,6 +135,11 @@ Options:
                          (default: PREFIX/share/qiwo/rime-data)
   --sync-bin PATH        Use a prebuilt shared qiwo-rime-sync executable
   --sync-core-dir PATH   Build shared qiwo-rime-sync from this qiwo-sync-core tree
+  --with-grammar         Download and enable optional Wanxiang grammar (~366 MB)
+  --without-grammar      Skip grammar download/import (default without a TTY)
+  --grammar-file PATH    Import a local .gram file; verify the catalog SHA-256
+  --grammar-mirror URL   Prefix the original download URL with this mirror
+  --skip-grammar-sha256  Allow a custom local model (never bypasses download checks)
   --run-tests            Run CTest before installation
   --skip-setup           Do not auto-install system dependencies
   --skip-ibus-restart    Do not restart IBus after installation
@@ -25,6 +151,9 @@ Environment:
   RIME_DATA_DIR          Same as --rime-data-dir
   QIWO_RIME_SYNC_BIN     Same as --sync-bin
   QIWO_SYNC_CORE_DIR     Same as --sync-core-dir
+  QIWO_INSTALL_GRAMMAR=1  Same as --with-grammar (0 skips)
+  QIWO_GRAMMAR_FILE       Same as --grammar-file
+  QIWO_GRAMMAR_MIRROR     Same as --grammar-mirror
 EOF
 }
 
@@ -36,9 +165,20 @@ sync_core_dir="${QIWO_SYNC_CORE_DIR:-}"
 run_tests=0
 skip_setup=0
 skip_ibus_restart=0
+qiwo_grammar_init
+grammar_hash_tool=sha256sum
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --with-grammar) grammar_mode=download; grammar_explicit=1; shift ;;
+    --without-grammar) grammar_mode=off; grammar_explicit=1; shift ;;
+    --grammar-file)
+      grammar_file="${2:?missing value for --grammar-file}"
+      grammar_mode=file; grammar_explicit=1; shift 2 ;;
+    --grammar-mirror)
+      grammar_mirror="${2:?missing value for --grammar-mirror}"
+      grammar_explicit=1; shift 2 ;;
+    --skip-grammar-sha256) grammar_skip_sha256=1; grammar_explicit=1; shift ;;
     --prefix)
       prefix="${2:?missing value for --prefix}"
       shift 2
@@ -354,6 +494,8 @@ luna_pinyin.dict.yaml 以及 bopomofo / cangjie5 / stroke 等方案文件。
 
 LEGACY_EOF
 fi
+
+qiwo_grammar_install "$rime_data_dir"
 
 if [[ $skip_ibus_restart -eq 0 ]]; then
   if command -v ibus >/dev/null 2>&1; then
