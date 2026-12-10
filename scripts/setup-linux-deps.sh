@@ -123,6 +123,11 @@ collect_missing_dependencies() {
     done
   fi
 
+  # Debian/Ubuntu split the grammar engine into a runtime plugin package.
+  if has_command apt || has_command apt-get; then
+    [[ "$(dpkg-query -W -f='${Status}' librime-plugin-octagram 2>/dev/null || true)" == "install ok installed" ]] || add_missing "librime-plugin-octagram"
+  fi
+
   if [[ $need_cargo -eq 1 ]]; then
     if ! has_command cargo; then
       add_missing "cargo >= $min_rust_version"
@@ -178,7 +183,7 @@ install_known_packages() {
   if has_command apt; then
     packages=(
       ibus libibus-1.0-dev
-      librime-dev librime-data
+      librime-dev librime-data librime-plugin-octagram
       libnotify-dev libgtk-3-dev libsecret-1-dev
       libwebkit2gtk-4.1-0
       cmake make gcc pkg-config
@@ -189,7 +194,7 @@ install_known_packages() {
   elif has_command apt-get; then
     packages=(
       ibus libibus-1.0-dev
-      librime-dev librime-data
+      librime-dev librime-data librime-plugin-octagram
       libnotify-dev libgtk-3-dev libsecret-1-dev
       libwebkit2gtk-4.1-0
       cmake make gcc pkg-config

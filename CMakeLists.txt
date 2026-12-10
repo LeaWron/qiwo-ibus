@@ -337,13 +337,15 @@ install(DIRECTORY "${QIWO_RIME_FROST_DIR}/" DESTINATION "${QIWO_RIME_DATA_DIR}"
   PATTERN "*.json"
   PATTERN "*.ocd2"
   PATTERN "*.gram"
-  # lua/ 下 31 个脚本。分发的 10 个方案全都引用它们（rime_frost.schema.yaml
-  # 就有 lua_processor@*select_character、lua_translator@*date_translator、
-  # *lunar、*unicode、*number_translator、*force_gc），此前没有这条 pattern，
-  # 装出来的是一批引用不存在脚本的方案。
+  # 两个主力方案及其内部依赖均需要随包安装共享 Lua 脚本。
   PATTERN "*.lua"
   PATTERN ".git*" EXCLUDE
   PATTERN ".github" EXCLUDE
+  PATTERN "tools" EXCLUDE
+  PATTERN "optional_dicts" EXCLUDE
+  PATTERN "qiwo_grammar.wanxiang.yaml" EXCLUDE
+  PATTERN "qiwo_platform.desktop.yaml" EXCLUDE
+  PATTERN "qiwo_platform.yaml" EXCLUDE
   PATTERN "README.md" EXCLUDE
   PATTERN "LICENSE" EXCLUDE)
 
@@ -351,9 +353,7 @@ install(DIRECTORY "${QIWO_RIME_FROST_DIR}/" DESTINATION "${QIWO_RIME_DATA_DIR}"
 # 与 Windows 的 build.bat（LICENSE.rime-data.txt + QIWO-CHANGES.md）保持一致。
 install(FILES "${QIWO_RIME_FROST_DIR}/LICENSE"
   DESTINATION "${QIWO_RIME_DATA_DIR}" RENAME "LICENSE.rime-data.txt")
-# 平台层：桌面用 express_editor。数据仓根目录的 qiwo_platform.yaml 是移动端默认值
-#（fluid_editor），各方案 engine/processors 经 __include 引用它，缺失=方案编译失败；
-# 上面的 install(DIRECTORY) 已装入默认值，这里用桌面版本覆盖（install 规则按顺序执行）。
+# 桌面平台层仅安装覆盖版；目录安装排除根版本，避免相同时间戳导致覆盖被跳过。
 install(FILES "${QIWO_RIME_FROST_DIR}/qiwo_platform.desktop.yaml"
   DESTINATION "${QIWO_RIME_DATA_DIR}" RENAME "qiwo_platform.yaml")
 install(FILES "${QIWO_RIME_FROST_DIR}/QIWO-CHANGES.md" DESTINATION "${QIWO_RIME_DATA_DIR}")
