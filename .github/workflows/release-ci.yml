@@ -192,7 +192,7 @@ jobs:
           cat "${RUNNER_TEMP}/release-notes.md"
 
       # 此前是 softprops/action-gh-release 且没有 repository 参数，也就是发到
-      # LeaWron/qiwo-lin 自己仓、还是 draft——所以分发仓 qiwo-releases 里一直
+      # LeaWron/qiwo-ibus 自己仓、还是 draft——所以分发仓 qiwo-releases 里一直
       # 只有 win 和 android，没有 lin。改为与 win/mac 同样发到分发仓。
       - name: Publish to qiwo-releases
         if: startsWith(github.ref, 'refs/tags/lin-v')

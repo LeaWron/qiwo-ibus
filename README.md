@@ -3,6 +3,9 @@
 Qiwo Input Method for Linux —— 基于 [RIME | 中州韵输入法引擎](https://rime.im)
 的 IBus 引擎，派生自 [rime/ibus-rime](https://github.com/rime/ibus-rime)。
 
+仓库：[LeaWron/qiwo-ibus](https://github.com/LeaWron/qiwo-ibus)。
+仓库名与 Linux IBus 前端对应；既有 `lin-v*` 发布标签与下载链接保持兼容。
+
 授权条款：GPLv3-or-later
 
 ## 安装
