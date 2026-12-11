@@ -239,12 +239,12 @@ if [[ "$build_path" != /* ]]; then
 fi
 
 need_cargo=1
-if [[ -n "$sync_bin" ]]; then
-  need_cargo=0
-fi
 
 need_git=0
 if [[ -f "$script_dir/.gitmodules" ]]; then
+  if [[ ! -f "$script_dir/qiwo-input-format-core/Cargo.toml" ]]; then
+    need_git=1
+  fi
   if [[ ! -e "$script_dir/qiwo-rime-data/rime_frost.schema.yaml" ]]; then
     need_git=1
   fi
@@ -316,6 +316,8 @@ ensure_sync_core_source() {
     "Run git submodule update --init --recursive qiwo-sync-core, or pass --sync-bin PATH."
 }
 
+ensure_required_submodule "qiwo-input-format-core" "qiwo-input-format-core/Cargo.toml" \
+  "Run git submodule update --init --recursive qiwo-input-format-core."
 ensure_rime_frost
 ensure_sync_core_source
 
@@ -352,8 +354,8 @@ if [[ -n "$sync_core_dir" ]]; then
     exit 1
   fi
   sync_core_dir="$(cd -- "$sync_core_dir" && pwd)"
-  if [[ -z "$sync_bin" ]] && ! command -v cargo >/dev/null 2>&1; then
-    echo "ERROR: cargo is required to build qiwo-sync-core. Install Rust/Cargo or pass --sync-bin PATH." >&2
+  if ! command -v cargo >/dev/null 2>&1; then
+    echo "ERROR: cargo is required to build qiwo-input-format-core. Install Rust/Cargo." >&2
     exit 1
   fi
   cmake_args+=("-DQIWO_SYNC_CORE_DIR=$sync_core_dir")

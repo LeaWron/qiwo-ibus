@@ -114,6 +114,7 @@ if(QIWO_RIME_SYNC_BIN)
     DEPENDS "${QIWO_RIME_SYNC_BIN}"
     COMMENT "Staging prebuilt shared qiwo-rime-sync"
     VERBATIM)
+  add_custom_target(qiwo-rime-sync-tool ALL DEPENDS "${QIWO_RIME_SYNC_OUTPUT}")
 else()
   if(NOT QIWO_SYNC_CORE_DIR OR NOT EXISTS "${QIWO_SYNC_CORE_DIR}/Cargo.toml")
     message(FATAL_ERROR
@@ -162,19 +163,19 @@ else()
       "Install a current Rust toolchain with rustup, or set QIWO_RIME_SYNC_BIN "
       "to a prebuilt shared qiwo-rime-sync executable.")
   endif()
-  add_custom_command(
-    OUTPUT "${QIWO_RIME_SYNC_OUTPUT}"
+  add_custom_target(qiwo-rime-sync-tool ALL
+    BYPRODUCTS "${QIWO_RIME_SYNC_OUTPUT}"
     COMMAND "${CARGO_EXECUTABLE}" build --release
+            --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo-sync"
             --manifest-path "${QIWO_SYNC_CORE_DIR}/Cargo.toml"
             -p qiwo-rime-sync
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${QIWO_SYNC_CORE_DIR}/target/release/qiwo-rime-sync"
+            "${CMAKE_CURRENT_BINARY_DIR}/cargo-sync/release/qiwo-rime-sync"
             "${QIWO_RIME_SYNC_OUTPUT}"
     WORKING_DIRECTORY "${QIWO_SYNC_CORE_DIR}"
     COMMENT "Building shared qiwo-rime-sync from qiwo-sync-core"
     VERBATIM)
 endif()
-add_custom_target(qiwo-rime-sync-tool ALL DEPENDS "${QIWO_RIME_SYNC_OUTPUT}")
 
 if(NOT QIWO_INPUT_FORMAT_CORE_DIR AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/qiwo-input-format-core/Cargo.toml")
   set(QIWO_INPUT_FORMAT_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qiwo-input-format-core"
@@ -249,12 +250,13 @@ endif()
 set(QIWO_INPUT_FORMAT_LIBRARY_NAME
     "${CMAKE_SHARED_LIBRARY_PREFIX}qiwo_input_format${CMAKE_SHARED_LIBRARY_SUFFIX}")
 set(QIWO_INPUT_FORMAT_CARGO_OUTPUT
-    "${QIWO_INPUT_FORMAT_CORE_DIR}/target/release/${QIWO_INPUT_FORMAT_LIBRARY_NAME}")
+    "${CMAKE_CURRENT_BINARY_DIR}/cargo-format/release/${QIWO_INPUT_FORMAT_LIBRARY_NAME}")
 set(QIWO_INPUT_FORMAT_OUTPUT
     "${CMAKE_CURRENT_BINARY_DIR}/${QIWO_INPUT_FORMAT_LIBRARY_NAME}")
-add_custom_command(
-  OUTPUT "${QIWO_INPUT_FORMAT_OUTPUT}"
+add_custom_target(qiwo-input-format-lib ALL
+  BYPRODUCTS "${QIWO_INPUT_FORMAT_OUTPUT}"
   COMMAND "${CARGO_EXECUTABLE}" build --release
+          --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo-format"
           --manifest-path "${QIWO_INPUT_FORMAT_CORE_DIR}/Cargo.toml"
           -p qiwo-input-format
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -263,7 +265,6 @@ add_custom_command(
   WORKING_DIRECTORY "${QIWO_INPUT_FORMAT_CORE_DIR}"
   COMMENT "Building shared qiwo_input_format from qiwo-input-format-core"
   VERBATIM)
-add_custom_target(qiwo-input-format-lib ALL DEPENDS "${QIWO_INPUT_FORMAT_OUTPUT}")
 add_library(qiwo_input_format SHARED IMPORTED GLOBAL)
 set_target_properties(qiwo_input_format PROPERTIES
   IMPORTED_LOCATION "${QIWO_INPUT_FORMAT_OUTPUT}"

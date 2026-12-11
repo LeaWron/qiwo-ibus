@@ -12,6 +12,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <glib.h>
+#include <glib-unix.h>
+#include <gio/gio.h>
 #include <glib-object.h>
 #include <glib/gstdio.h>
 #include <ibus.h>
@@ -38,11 +40,8 @@ static gint sync_ipc_fd = -1;
 static gboolean native_task_busy = FALSE;
 static guint sync_ipc_watch_id = 0;
 
-static const char* get_ibus_rime_user_data_dir(char *path) {
-  const char* home = getenv("HOME");
-  strcpy(path, home);
-  strcat(path, "/.config/ibus/rime");
-  return path;
+static gchar *get_ibus_rime_user_data_dir(void) {
+  return g_build_filename(g_get_user_config_dir(), "ibus", "rime", NULL);
 }
 
 /* 去掉 static：更新检查的结果也要走同一条通知路径，没必要再造一个。
@@ -84,8 +83,7 @@ static void fill_traits(RimeTraits *traits) {
 
 void ibus_rime_start(gboolean full_check) {
   if (native_task_busy || qiwo_native_sync_busy()) return;
-  char user_data_dir[512] = {0};
-  get_ibus_rime_user_data_dir(user_data_dir);
+  g_autofree gchar *user_data_dir = get_ibus_rime_user_data_dir();
   /* Qiwo's schema list, switcher hotkey and auto_commit_spacing switch used to
      be spliced into the user's default.custom.yaml here. That destroyed
      hand-edited configs: a file starting with `patch: # comment` did not match
@@ -167,18 +165,16 @@ static void rime_with_ibus() {
 
   // 安装自动同步词库定时器
   guint auto_sync_timer_id = g_timeout_add_seconds(5, auto_sync_callback, NULL);
-  char native_root[PATH_MAX]; get_ibus_rime_user_data_dir(native_root);
+  g_autofree gchar *native_root = get_ibus_rime_user_data_dir();
   qiwo_native_sync_init(native_root);
   start_sync_ipc_server();
 
   ibus_main();
+  g_source_remove(auto_sync_timer_id);
 
-  qiwo_native_sync_shutdown();
   stop_sync_ipc_server();
+  qiwo_native_sync_shutdown();
 
-  if (auto_sync_timer_id > 0) {
-    g_source_remove(auto_sync_timer_id);
-  }
 
   ibus_rime_stop();
   notify_uninit();
@@ -187,16 +183,15 @@ static void rime_with_ibus() {
   g_object_unref(bus);
 }
 
-static void sigterm_cb(int sig) {
-  // Notify the main program to exit.
+static gboolean sigterm_cb(gpointer unused) {
+  (void)unused;
   ibus_quit();
+  return G_SOURCE_CONTINUE;
 }
 
 void qiwo_ensure_installation_yaml(const char* user_data_dir,
                                           const char* device_id) {
-  char file_path[PATH_MAX];
-  snprintf(file_path, sizeof(file_path), "%s/installation.yaml",
-           user_data_dir);
+  g_autofree gchar *file_path = g_build_filename(user_data_dir, "installation.yaml", NULL);
 
   /* Whitelist, matching installation::safe_device_id in qiwo-sync-core and
      QiwoSync.safeDeviceId in qiwo-android. The id becomes a directory name
@@ -234,14 +229,18 @@ void qiwo_ensure_installation_yaml(const char* user_data_dir,
   }
 
   // Ensure sync/ export dir exists
-  char sync_dir[PATH_MAX];
-  snprintf(sync_dir, sizeof(sync_dir), "%s/sync", user_data_dir);
-  g_mkdir_with_parents(sync_dir, 0700);
-  snprintf(sync_dir, sizeof(sync_dir), "%s/sync/%s", user_data_dir, safe_id);
-  g_mkdir_with_parents(sync_dir, 0700);
-
-  char sync_dir_yaml[PATH_MAX];
-  snprintf(sync_dir_yaml, sizeof(sync_dir_yaml), "%s/sync", user_data_dir);
+  g_autofree gchar *sync_dir = g_build_filename(user_data_dir, "sync", NULL);
+  g_autofree gchar *device_dir = g_build_filename(sync_dir, safe_id, NULL);
+  g_mkdir_with_parents(device_dir, 0700);
+  g_autoptr(GString) escaped = g_string_new(NULL);
+  for (const gchar *c = sync_dir; *c; ++c) {
+    if (*c == '"' || *c == '\\') g_string_append_c(escaped, '\\');
+    if ((guchar)*c < 0x20 || *c == 0x7f)
+      g_string_append_printf(escaped, "\\x%02X", (guint)(guchar)*c);
+    else
+      g_string_append_c(escaped, *c);
+  }
+  const gchar *sync_dir_yaml = escaped->str;
 
   gchar* content = NULL;
   if (g_file_get_contents(file_path, &content, NULL, NULL)) {
@@ -251,6 +250,7 @@ void qiwo_ensure_installation_yaml(const char* user_data_dir,
     gboolean has_install_id = FALSE;
 
     for (int i = 0; lines[i]; i++) {
+      if (!lines[i][0] && !lines[i + 1]) break;
       if (g_str_has_prefix(lines[i], "sync_dir:")) {
         has_sync_dir = TRUE;
         g_string_append_printf(updated, "sync_dir: \"%s\"\n", sync_dir_yaml);
@@ -298,7 +298,8 @@ static gboolean auto_sync_callback(gpointer user_data) {
   if (minutes != configured_minutes) { configured_minutes = minutes;deadline = now + (gint64)minutes * 60000000; }
   if (running && !qiwo_native_sync_busy()) { running = FALSE;deadline = now + (gint64)minutes * 60000000; }
   if (minutes && !running && now >= deadline && !native_task_busy && !qiwo_native_sync_busy()) {
-    if (qiwo_native_sync_start("sync", NULL)) running = TRUE;
+    running = qiwo_native_sync_start("sync", NULL);
+    deadline = now + (gint64)minutes * 60000000;
   }
   return G_SOURCE_CONTINUE;
 
@@ -389,24 +390,18 @@ void ibus_rime_request_deploy(void) {
 }
 
 static gboolean run_cleanup(const gchar *id, gchar **message) {
-  if (native_task_busy || qiwo_native_sync_busy() || !rime_api || rime_api->is_maintenance_mode()) {
-    *message = g_strdup("Another sync, deployment or cleanup is running"); return FALSE;
-  }
-  native_task_busy = TRUE;
   QiwoEffectiveWebDavSettings settings;
   qiwo_effective_webdav_settings_init(&settings);
   QiwoSyncCommandResult result;
   qiwo_sync_command_result_init(&result);
   GError *error = NULL;
-  char root[PATH_MAX];
-  get_ibus_rime_user_data_dir(root);
+  g_autofree gchar *root = get_ibus_rime_user_data_dir();
   gboolean ok = qiwo_webdav_config_load_effective(&settings, &error) &&
       qiwo_sync_command_run_cleanup(root, &settings, id, &result, &error);
   *message = g_strdup(ok ? "Cleanup completed" : "Cleanup failed; scan again and inspect the backup");
   g_clear_error(&error);
   qiwo_sync_command_result_clear(&result);
   qiwo_effective_webdav_settings_clear(&settings);
-  native_task_busy = FALSE;
   return ok;
 }
 
@@ -417,67 +412,119 @@ void ibus_rime_sync_user_data(void) {
 
 }
 
+typedef struct {
+  gint fd;
+  gchar request[128];
+  gboolean cleanup, ok;
+  gchar *message;
+} IpcClient;
+
+static GSList *active_clients;
+static gboolean ipc_stopping;
+
+static void read_request(GTask *task, gpointer source, gpointer data, GCancellable *cancel) {
+  IpcClient *client = data;
+  gsize used = 0;
+  while (used < sizeof(client->request) - 1) {
+    ssize_t n = read(client->fd, client->request + used, sizeof(client->request) - 1 - used);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) break;
+    used += n;
+    if (memchr(client->request, '\n', used)) break;
+  }
+  g_task_return_boolean(task, used && !memchr(client->request, '\0', used));
+}
+
+static void reply_worker(GTask *task, gpointer source, gpointer data, GCancellable *cancel) {
+  IpcClient *client = data;
+  if (client->cleanup) {
+    client->ok = run_cleanup(client->request + 8, &client->message);
+  } else if (!client->message && !strcmp(client->request, "CAPS\n")) {
+    g_autofree gchar *tool = qiwo_sync_command_find_tool();
+    if (tool) {
+      gchar *argv[] = {tool, "cleanup-capability", NULL};
+      g_autofree gchar *output = NULL;
+      gint status;
+      client->ok = g_spawn_sync(NULL, argv, NULL, 0, NULL, NULL, &output, NULL, &status, NULL)
+          && status == 0 && !g_strcmp0(output, "qiwo-cleanup-v2\n");
+    }
+    client->message = g_strdup(client->ok ? "qiwo-cleanup-v2" : "Input method needs an update");
+  }
+  g_autofree gchar *response = g_strdup_printf("%s\n%s\n", client->ok ? "OK" : "ERROR",
+      client->message ? client->message : "Invalid native request");
+  write_all_to_fd(client->fd, response, strlen(response));
+  g_task_return_boolean(task, TRUE);
+}
+
+static void reply_done(GObject *source, GAsyncResult *result, gpointer data) {
+  IpcClient *client = data;
+  if (client->cleanup) native_task_busy = FALSE;
+  active_clients = g_slist_remove(active_clients, client);
+  close(client->fd);
+  g_free(client->message);
+  g_free(client);
+}
+
+static void request_ready(GObject *source, GAsyncResult *result, gpointer data) {
+  IpcClient *client = data;
+  gchar *request = client->request;
+  if (ipc_stopping || !g_task_propagate_boolean(G_TASK(result), NULL)) {
+    client->message = g_strdup("Request unavailable");
+  } else if (!strcmp(request, "SYNCAPPLY\n")) {
+    client->ok = TRUE;
+    client->message = g_strdup("qiwo-sync-apply-v1");
+  } else if (!strcmp(request, "SYNC\n") || !strcmp(request, "MERGE\n") || !strcmp(request, "DEPLOY\n")) {
+    const gchar *action = request[0] == 'S' ? "sync" : request[0] == 'M' ? "merge" : "deploy";
+    if (native_task_busy) client->message = g_strdup("Cleanup is running");
+    else client->ok = qiwo_native_sync_start(action, &client->message);
+  } else if (strlen(request) == 73 && g_str_has_prefix(request, "CLEANUP ") &&
+             request[72] == '\n' && strspn(request + 8, "0123456789abcdef") == 64) {
+    if (native_task_busy || qiwo_native_sync_busy() || rime_api->is_maintenance_mode()) {
+      client->message = g_strdup("Another sync, deployment or cleanup is running");
+    } else {
+      request[72] = 0;
+      client->cleanup = native_task_busy = TRUE;
+    }
+  }
+  g_autoptr(GTask) task = g_task_new(NULL, NULL, reply_done, client);
+  g_task_set_task_data(task, client, NULL);
+  g_task_run_in_thread(task, reply_worker);
+}
+
 static gboolean
 sync_ipc_accept_cb(GIOChannel *source, GIOCondition condition, gpointer user_data)
 {
   (void)source;
   (void)user_data;
   if (condition & (G_IO_ERR | G_IO_HUP | G_IO_NVAL)) {
+    sync_ipc_watch_id = 0;
+    return G_SOURCE_REMOVE;
+  }
+
+  gint client_fd = accept4(sync_ipc_fd, NULL, NULL, SOCK_CLOEXEC);
+  if (client_fd < 0) {
     return G_SOURCE_CONTINUE;
   }
 
-  gint client_fd = accept(sync_ipc_fd, NULL, NULL);
-  if (client_fd < 0) {
+  if (g_slist_length(active_clients) >= 16) {
+    close(client_fd);
     return G_SOURCE_CONTINUE;
   }
 
   struct timeval timeout = {5, 0};
   setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+  setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
   struct ucred peer;
   socklen_t peer_size = sizeof(peer);
   if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &peer, &peer_size) || peer.uid != getuid()) {
     close(client_fd); return G_SOURCE_CONTINUE;
   }
-  gchar request[128] = {0};
-  gsize used = 0;
-  while (used < sizeof(request) - 1) {
-    ssize_t count = read(client_fd, request + used, sizeof(request) - 1 - used);
-    if (count < 0 && errno == EINTR) continue;
-    if (count <= 0) break;
-    used += count;
-  }
-  gchar *message = NULL;
-  gboolean ok = FALSE;
-  if (used == 5 && !strcmp(request, "SYNC\n")) {
-    ok = ibus_rime_run_webdav_sync(&message);
-  } else if (!strcmp(request, "MERGE\n") || !strcmp(request, "DEPLOY\n")) {
-    ok = !native_task_busy && qiwo_native_sync_start(request[0] == 'M' ? "merge" : "deploy", &message);
-  } else if (!strcmp(request, "SYNCAPPLY\n")) {
-    message = g_strdup("qiwo-sync-apply-v1");ok = TRUE;
-  } else if (used == 5 && !strcmp(request, "CAPS\n")) {
-    g_autofree gchar *tool = qiwo_sync_command_find_tool();
-    if (tool) {
-      gchar *argv[] = {tool, "cleanup-capability", NULL};
-      gchar *output = NULL;
-      gint status = 1;
-      ok = g_spawn_sync(NULL, argv, NULL, 0, NULL, NULL, &output, NULL, &status, NULL)
-          && status == 0 && output && !strcmp(output, "qiwo-cleanup-v2\n");
-      g_free(output);
-    }
-    message = g_strdup(ok ? "qiwo-cleanup-v2" : "Input method needs an update");
-  } else if (used == 73 && !strncmp(request, "CLEANUP ", 8) && request[72] == '\n') {
-    request[72] = 0;
-    if (strspn(request + 8, "0123456789abcdef") == 64) ok = run_cleanup(request + 8, &message);
-  }
-  if (!message) message = g_strdup("Invalid native request");
-  g_autofree gchar *response =
-      g_strdup_printf("%s\n%s\n",
-                      ok ? "OK" : "ERROR",
-                      message && message[0] ? message :
-                      (ok ? _("Sync completed.") : _("Unknown error.")));
-  write_all_to_fd(client_fd, response, strlen(response));
-  close(client_fd);
-  g_free(message);
+  IpcClient *client = g_new0(IpcClient, 1);
+  client->fd = client_fd;
+  active_clients = g_slist_prepend(active_clients, client);
+  g_autoptr(GTask) task = g_task_new(NULL, NULL, request_ready, client);
+  g_task_set_task_data(task, client, NULL);
+  g_task_run_in_thread(task, read_request);
   return G_SOURCE_CONTINUE;
 }
 
@@ -503,6 +550,7 @@ start_sync_ipc_server(void)
 static void
 stop_sync_ipc_server(void)
 {
+  ipc_stopping = TRUE;
   if (sync_ipc_watch_id > 0) {
     g_source_remove(sync_ipc_watch_id);
     sync_ipc_watch_id = 0;
@@ -513,11 +561,16 @@ stop_sync_ipc_server(void)
   }
   g_autofree gchar *path = qiwo_sync_ipc_socket_path();
   unlink(path);
+  for (GSList *item = active_clients; item; item = item->next) {
+    IpcClient *client = item->data;
+    shutdown(client->fd, SHUT_RD);
+  }
+  while (active_clients) g_main_context_iteration(NULL, TRUE);
 }
 
 int main(gint argc, gchar** argv) {
-  signal(SIGTERM, sigterm_cb);
-  signal(SIGINT, sigterm_cb);
+  g_unix_signal_add(SIGTERM, sigterm_cb, NULL);
+  g_unix_signal_add(SIGINT, sigterm_cb, NULL);
 
   rime_api = rime_get_api();
   rime_with_ibus();

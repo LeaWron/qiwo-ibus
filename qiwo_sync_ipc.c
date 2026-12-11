@@ -68,7 +68,7 @@ qiwo_sync_ipc_create_server(GError **error)
     return -1;
   }
 
-  gint fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  gint fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) {
     set_errno_error(error, "Unable to create sync IPC socket", NULL);
     return -1;
@@ -81,12 +81,16 @@ qiwo_sync_ipc_create_server(GError **error)
   addr.sun_family = AF_UNIX;
   g_strlcpy(addr.sun_path, path, sizeof(addr.sun_path));
 
-  if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+  mode_t previous = umask(0177);
+  gint bound = bind(fd, (struct sockaddr *)&addr, sizeof(addr));
+  gint bind_errno = errno;
+  umask(previous);
+  if (bound != 0) {
+    errno = bind_errno;
     set_errno_error(error, "Unable to bind sync IPC socket", path);
     close(fd);
     return -1;
   }
-  chmod(path, 0600);
 
   if (listen(fd, 4) != 0) {
     set_errno_error(error, "Unable to listen on sync IPC socket", path);
@@ -112,7 +116,7 @@ qiwo_sync_ipc_request_sync(gchar **response, GError **error)
     return FALSE;
   }
 
-  gint fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  gint fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) {
     return set_errno_error(error, "Unable to create sync IPC socket", NULL);
   }

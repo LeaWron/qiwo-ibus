@@ -185,7 +185,11 @@ gboolean qiwo_sync_command_run_sync(const gchar *root,
 gboolean qiwo_sync_command_run_cleanup(const gchar *root,
     const QiwoEffectiveWebDavSettings *settings, const gchar *id,
     QiwoSyncCommandResult *result, GError **error) {
-  if (!id || strlen(id) != 64 || strspn(id, "0123456789abcdef") != 64) return FALSE;
+  if (!id || strlen(id) != 64 || strspn(id, "0123456789abcdef") != 64) {
+    g_set_error_literal(error, QIWO_SYNC_COMMAND_ERROR, QIWO_SYNC_COMMAND_ERROR_INVALID_SETTINGS,
+                        "Cleanup ID must contain 64 lowercase hexadecimal characters.");
+    return FALSE;
+  }
   return run_command(root, settings, FALSE, id, result, error);
 }
 

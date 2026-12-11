@@ -72,6 +72,7 @@ gboolean qiwo_webdav_config_load_effective(QiwoEffectiveWebDavSettings *settings
                                            GError **error);
 gchar *qiwo_webdav_config_build_full_remote_url(const gchar *server_url,
                                                 const gchar *remote_path);
+/* Reads only the interval and its environment override, without opening the keyring. */
 guint qiwo_webdav_config_get_effective_auto_sync_interval_minutes(
     gboolean *overridden,
     GError **error);

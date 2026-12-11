@@ -2,6 +2,9 @@
 
 #include <glib/gstdio.h>
 #include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #ifdef QIWO_WITH_LIBSECRET
 #include <libsecret/secret.h>
@@ -225,44 +228,42 @@ try_load_secret_password(void)
   }
 #ifdef QIWO_WITH_LIBSECRET
   g_autoptr(GError) error = NULL;
-  return secret_password_lookup_sync(
+  gchar *secret = secret_password_lookup_sync(
       &qiwo_webdav_secret_schema,
       NULL,
       &error,
       QIWO_SECRET_ATTRIBUTE_SERVICE,
       QIWO_SECRET_ATTRIBUTE_VALUE,
       NULL);
+  gchar *copy = g_strdup(secret);
+  secret_password_free(secret);
+  return copy;
 #else
   return NULL;
 #endif
 }
 
 static gboolean
-set_user_only_file_mode(const gchar *path, GError **error)
-{
-  if (g_chmod(path, 0600) == 0) {
-    return TRUE;
-  }
-  g_set_error(error, QIWO_WEBDAV_CONFIG_ERROR,
-              QIWO_WEBDAV_CONFIG_ERROR_SAVE_FAILED,
-              "Unable to protect config file permissions: %s", path);
-  return FALSE;
-}
-
-static void
-try_delete_secret_password(void)
+try_delete_secret_password(GError **error)
 {
 #ifdef QIWO_WITH_LIBSECRET
-  if (!secret_service_allowed()) return;
-  g_autoptr(GError) error = NULL;
+  if (!secret_service_allowed()) return TRUE;
+  g_autoptr(GError) failure = NULL;
   secret_password_clear_sync(
       &qiwo_webdav_secret_schema,
       NULL,
-      &error,
+      &failure,
       QIWO_SECRET_ATTRIBUTE_SERVICE,
       QIWO_SECRET_ATTRIBUTE_VALUE,
       NULL);
+  if (failure) {
+    g_propagate_error(error, g_steal_pointer(&failure));
+    return FALSE;
+  }
+#else
+  (void)error;
 #endif
+  return TRUE;
 }
 
 gboolean
@@ -299,12 +300,41 @@ qiwo_webdav_config_load(QiwoWebDavSettings *settings, GError **error)
   if (settings->password && settings->password[0]) {
     settings->password_storage_mode = QIWO_PASSWORD_STORAGE_LOCAL_FILE;
   } else {
+    g_clear_pointer(&settings->password, g_free);
     settings->password = try_load_secret_password();
     settings->password_storage_mode =
         settings->password ? QIWO_PASSWORD_STORAGE_SECRET_SERVICE :
         QIWO_PASSWORD_STORAGE_NONE;
   }
   return TRUE;
+}
+
+static gboolean
+write_private_config(const gchar *path, const gchar *data, gsize length, GError **error)
+{
+  g_autofree gchar *temporary = g_strconcat(path, ".XXXXXX", NULL);
+  gint fd = g_mkstemp_full(temporary, O_RDWR | O_CLOEXEC, 0600);
+  gint failure = fd < 0 ? errno : 0;
+  if (fd >= 0) {
+    while (length) {
+      ssize_t count = write(fd, data, length);
+      if (count < 0 && errno == EINTR) continue;
+      if (count <= 0) {
+        failure = count < 0 ? errno : EIO;
+        break;
+      }
+      data += count;
+      length -= count;
+    }
+    if (!failure && fsync(fd) < 0) failure = errno;
+    if (close(fd) < 0 && !failure) failure = errno;
+    if (!failure && g_rename(temporary, path) < 0) failure = errno;
+    if (failure) g_unlink(temporary);
+  }
+  if (!failure) return TRUE;
+  g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(failure),
+              "Cannot save %s: %s", path, g_strerror(failure));
+  return FALSE;
 }
 
 gboolean
@@ -327,6 +357,17 @@ qiwo_webdav_config_save(const QiwoWebDavSettings *settings, GError **error)
   set_string_if_present(key_file, "remote_path", remote_path);
   set_string_if_present(key_file, "username", settings->username);
   set_string_if_present(key_file, "device_id", settings->device_id);
+  /* An empty field preserves credentials, including when the keyring is locked.
+     Only the explicit delete operation clears the password. */
+  if ((!settings->password || !*settings->password) && g_file_test(path, G_FILE_TEST_EXISTS)) {
+    g_autoptr(GKeyFile) previous = g_key_file_new();
+    if (!g_key_file_load_from_file(previous, path, G_KEY_FILE_NONE, error)) return FALSE;
+    const gchar *keys[] = {"password", "password_storage_mode"};
+    for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
+      g_autofree gchar *value = get_optional_string(previous, keys[i]);
+      if (value) g_key_file_set_string(key_file, QIWO_CONFIG_GROUP, keys[i], value);
+    }
+  }
   gboolean stored_in_secret = try_store_secret_password(settings->password);
   if (settings->password && settings->password[0] && !stored_in_secret) {
     g_key_file_set_string(key_file, QIWO_CONFIG_GROUP, "password", settings->password);
@@ -344,16 +385,13 @@ qiwo_webdav_config_save(const QiwoWebDavSettings *settings, GError **error)
   g_autofree gchar *data = g_key_file_to_data(key_file, &length, error);
   if (!data) return FALSE;
 
-  if (!g_file_set_contents(path, data, (gssize)length, error)) {
-    return FALSE;
-  }
-  return set_user_only_file_mode(path, error);
+  return write_private_config(path, data, length, error);
 }
 
 gboolean
 qiwo_webdav_config_delete_password(GError **error)
 {
-  try_delete_secret_password();
+  if (!try_delete_secret_password(error)) return FALSE;
 
   g_autofree gchar *path = qiwo_webdav_config_get_file_path();
   if (!g_file_test(path, G_FILE_TEST_EXISTS)) {
@@ -371,10 +409,7 @@ qiwo_webdav_config_delete_password(GError **error)
   gsize length = 0;
   g_autofree gchar *data = g_key_file_to_data(key_file, &length, error);
   if (!data) return FALSE;
-  if (!g_file_set_contents(path, data, (gssize)length, error)) {
-    return FALSE;
-  }
-  return set_user_only_file_mode(path, error);
+  return write_private_config(path, data, length, error);
 }
 
 static gboolean
@@ -463,20 +498,46 @@ guint
 qiwo_webdav_config_get_effective_auto_sync_interval_minutes(gboolean *overridden,
                                                             GError **error)
 {
-  QiwoEffectiveWebDavSettings effective;
-  qiwo_effective_webdav_settings_init(&effective);
-  if (!qiwo_webdav_config_load_effective(&effective, error)) {
-    if (overridden) *overridden = FALSE;
-    qiwo_effective_webdav_settings_clear(&effective);
+  guint interval;
+  gboolean from_env = env_to_uint(g_getenv(QIWO_WEBDAV_ENV_AUTO_SYNC_INTERVAL), &interval);
+  if (overridden) *overridden = from_env;
+  if (from_env) return interval;
+
+  static GMutex cache_mutex;
+  g_autoptr(GMutexLocker) lock = g_mutex_locker_new(&cache_mutex);
+  static gchar *cached_path;
+  static GStatBuf cached_stat;
+  static guint cached_minutes;
+  g_autofree gchar *path = qiwo_webdav_config_get_file_path();
+  GStatBuf st;
+  if (g_stat(path, &st) != 0) {
+    gint failure = errno;
+    g_clear_pointer(&cached_path, g_free);
+    if (failure != ENOENT)
+      g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(failure),
+                  "Cannot stat %s: %s", path, g_strerror(failure));
     return 0;
   }
-
-  guint interval_minutes = effective.auto_sync_interval_minutes;
-  if (overridden) {
-    *overridden = effective.auto_sync_interval_overridden;
+#ifdef __APPLE__
+  glong nsec = st.st_mtimespec.tv_nsec;
+  glong cached_nsec = cached_stat.st_mtimespec.tv_nsec;
+#else
+  glong nsec = st.st_mtim.tv_nsec;
+  glong cached_nsec = cached_stat.st_mtim.tv_nsec;
+#endif
+  if (g_strcmp0(path, cached_path) || st.st_ino != cached_stat.st_ino ||
+      st.st_size != cached_stat.st_size || st.st_mtime != cached_stat.st_mtime ||
+      nsec != cached_nsec) {
+    g_autoptr(GKeyFile) config = g_key_file_new();
+    if (!g_key_file_load_from_file(config, path, G_KEY_FILE_NONE, error)) return 0;
+    guint64 minutes = g_key_file_get_uint64(config, QIWO_CONFIG_GROUP,
+                                             "auto_sync_interval_minutes", NULL);
+    cached_minutes = minutes <= G_MAXUINT ? (guint)minutes : 0;
+    cached_stat = st;
+    g_free(cached_path);
+    cached_path = g_steal_pointer(&path);
   }
-  qiwo_effective_webdav_settings_clear(&effective);
-  return interval_minutes;
+  return cached_minutes;
 }
 
 gboolean

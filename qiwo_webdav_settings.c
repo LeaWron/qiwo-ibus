@@ -367,30 +367,29 @@ test_connection(GtkButton *button, gpointer user_data)
 }
 
 static void
-sync_now(GtkButton *button, gpointer user_data)
+request_sync_worker(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
 {
-  (void)button;
-  SettingsWidgets *widgets = user_data;
-  if (!validate_current_settings(widgets)) {
-    return;
-  }
-
-  g_autofree gchar *response = NULL;
-
-  set_action_buttons_sensitive(widgets, FALSE);
+  gchar *reply = NULL;
   GError *error = NULL;
-  gboolean ok = save_current_settings(widgets, &error) &&
-      qiwo_sync_ipc_request_sync(&response, &error);
-  if (ok) {
+  if (qiwo_sync_ipc_request_sync(&reply, &error))
+    g_task_return_pointer(task, reply, g_free);
+  else
+    g_task_return_error(task, error);
+}
+
+static void
+sync_reply(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+  SettingsWidgets *widgets = user_data;
+  GError *error = NULL;
+  g_autofree gchar *response = g_task_propagate_pointer(G_TASK(result), &error);
+  if (!error) {
     load_saved_settings(widgets);
     load_override_notice(widgets);
     if (response && response[0]) {
-      g_autofree gchar *summary = g_strdup(response);
-      g_strstrip(summary);
-      g_autofree gchar *message = g_strdup_printf("Sync completed: %s", summary);
-      gtk_label_set_text(GTK_LABEL(widgets->status_label), message);
+      gtk_label_set_text(GTK_LABEL(widgets->status_label), g_strstrip(response));
     } else {
-      gtk_label_set_text(GTK_LABEL(widgets->status_label), "Sync completed.");
+      gtk_label_set_text(GTK_LABEL(widgets->status_label), "Sync request accepted.");
     }
   } else if (g_error_matches(error, QIWO_SYNC_COMMAND_ERROR,
                              QIWO_SYNC_COMMAND_ERROR_TOOL_NOT_FOUND)) {
@@ -405,6 +404,22 @@ sync_now(GtkButton *button, gpointer user_data)
     g_clear_error(&error);
   }
   set_action_buttons_sensitive(widgets, TRUE);
+}
+
+static void
+sync_now(GtkButton *button, gpointer user_data)
+{
+  SettingsWidgets *widgets = user_data;
+  if (!validate_current_settings(widgets)) return;
+  GError *error = NULL;
+  if (!save_current_settings(widgets, &error)) {
+    gtk_label_set_text(GTK_LABEL(widgets->status_label), error ? error->message : "Save failed.");
+    g_clear_error(&error);
+    return;
+  }
+  set_action_buttons_sensitive(widgets, FALSE);
+  g_autoptr(GTask) task = g_task_new(NULL, NULL, sync_reply, widgets);
+  g_task_run_in_thread(task, request_sync_worker);
 }
 
 int

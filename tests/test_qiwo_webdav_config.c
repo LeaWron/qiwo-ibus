@@ -140,6 +140,12 @@ test_fallback_file_mode_is_user_only(void)
   g_assert_cmpint(g_stat(path, &st), ==, 0);
   g_assert_cmpint(st.st_mode & 0777, ==, 0600);
 
+  g_assert_cmpint(g_chmod(path, 0644), ==, 0);
+  g_clear_pointer(&saved.password, g_free);
+  g_assert_true(qiwo_webdav_config_save(&saved, &error));
+  g_assert_cmpint(g_stat(path, &st), ==, 0);
+  g_assert_cmpint(st.st_mode & 0777, ==, 0600);
+
   QiwoWebDavSettings loaded;
   qiwo_webdav_settings_init(&loaded);
   g_assert_true(qiwo_webdav_config_load(&loaded, &error));
@@ -226,6 +232,14 @@ test_effective_auto_sync_interval_lookup(void)
       ==, 25);
   g_assert_no_error(error);
   g_assert_false(overridden);
+
+  saved.auto_sync_interval_minutes = 42;
+  g_assert_true(qiwo_webdav_config_save(&saved, &error));
+  g_assert_cmpuint(qiwo_webdav_config_get_effective_auto_sync_interval_minutes(NULL, &error), ==, 42);
+  g_autofree gchar *path = qiwo_webdav_config_get_file_path();
+  g_assert_cmpint(g_remove(path), ==, 0);
+  g_assert_cmpuint(qiwo_webdav_config_get_effective_auto_sync_interval_minutes(NULL, &error), ==, 0);
+  g_assert_no_error(error);
 
   qiwo_webdav_settings_clear(&saved);
   teardown_config_home();

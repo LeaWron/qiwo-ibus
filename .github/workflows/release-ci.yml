@@ -100,6 +100,10 @@ jobs:
           set -euo pipefail
 
           PREFIX="${PREFIX:-/usr}"
+          if [ "${PREFIX}" != /usr ]; then
+            echo "This package requires PREFIX=/usr. Build from source for a custom prefix." >&2
+            exit 1
+          fi
           echo "==> 安装 Qiwo Input Method for Linux ..."
 
           # 助手的一键更新是用 pkexec 跑这个脚本的，那时已经是 root。再调 sudo

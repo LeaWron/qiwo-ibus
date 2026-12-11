@@ -23,6 +23,7 @@ struct _IBusRimeEngine {
   RimeSessionId session_id;
   RimeStatus status;
   guint capabilities;
+  gboolean private_input;
   IBusLookupTable* table;
   IBusPropList* props;
 };
@@ -98,6 +99,14 @@ gboolean ibus_rime_input_idle(void) {
 G_DEFINE_TYPE (IBusRimeEngine, ibus_rime_engine, IBUS_TYPE_ENGINE)
 
 static void
+ibus_rime_engine_set_content_type(IBusEngine *engine, guint purpose, guint hints)
+{
+  (void)hints;
+  ((IBusRimeEngine *)engine)->private_input =
+      purpose == IBUS_INPUT_PURPOSE_PASSWORD || purpose == IBUS_INPUT_PURPOSE_PIN;
+}
+
+static void
 ibus_rime_engine_class_init (IBusRimeEngineClass *klass)
 {
   IBusObjectClass *ibus_object_class = IBUS_OBJECT_CLASS (klass);
@@ -106,6 +115,7 @@ ibus_rime_engine_class_init (IBusRimeEngineClass *klass)
   ibus_object_class->destroy = (IBusObjectDestroyFunc) ibus_rime_engine_destroy;
 
   engine_class->process_key_event = ibus_rime_engine_process_key_event;
+  engine_class->set_content_type = ibus_rime_engine_set_content_type;
   engine_class->focus_in = ibus_rime_engine_focus_in;
   engine_class->focus_out = ibus_rime_engine_focus_out;
   engine_class->reset = ibus_rime_engine_reset;
@@ -249,6 +259,7 @@ static void
 ibus_rime_engine_focus_in (IBusEngine *engine)
 {
   IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
+  ibus_rime_engine_enable(engine);
   ibus_engine_register_properties(engine, rime_engine->props);
   if (!rime_engine->session_id) {
     ibus_rime_create_session(rime_engine);
@@ -279,6 +290,9 @@ ibus_rime_engine_reset (IBusEngine *engine)
 static void
 ibus_rime_engine_enable (IBusEngine *engine)
 {
+  IBusRimeEngine *rime_engine = (IBusRimeEngine *)engine;
+  if (!rime_engine->private_input && (rime_engine->capabilities & IBUS_CAP_SURROUNDING_TEXT))
+    ibus_engine_get_surrounding_text(engine, NULL, NULL, NULL);
 }
 
 static void
@@ -365,7 +379,7 @@ static void ibus_rime_engine_update(IBusRimeEngine *rime_engine)
   if (rime_api->get_commit(rime_engine->session_id, &commit)) {
     IBusText *text;
     gboolean auto_commit_spacing_enabled =
-        !!rime_api->get_option(
+        !rime_engine->private_input && !!rime_api->get_option(
             rime_engine->session_id, QIWO_AUTO_COMMIT_SPACING_OPTION);
     g_autofree gchar *before_cursor = NULL;
     g_autofree gchar *after_cursor = NULL;
@@ -668,7 +682,7 @@ ibus_rime_engine_maybe_commit_direct_text(IBusRimeEngine *rime_engine,
                                           guint keyval,
                                           guint modifiers)
 {
-  if (!rime_engine ||
+  if (!rime_engine || rime_engine->private_input ||
       rime_engine->status.is_disabled ||
       rime_engine->status.is_composing ||
       !rime_api->get_option(
@@ -774,7 +788,7 @@ ibus_rime_engine_get_commit_surrounding_text(IBusRimeEngine *rime_engine,
   *before_cursor = NULL;
   *after_cursor = NULL;
 
-  if (!(rime_engine->capabilities & IBUS_CAP_SURROUNDING_TEXT)) {
+  if (rime_engine->private_input || !(rime_engine->capabilities & IBUS_CAP_SURROUNDING_TEXT)) {
     return;
   }
 
@@ -785,7 +799,8 @@ ibus_rime_engine_get_commit_surrounding_text(IBusRimeEngine *rime_engine,
   }
 
   const gchar *surrounding = ibus_text_get_text(surrounding_text);
-  if (!surrounding || surrounding[0] == '\0') {
+  /* IBus takes a reference when filling the text out-parameter. */
+  if (!surrounding || !g_utf8_validate(surrounding, -1, NULL)) {
     g_object_unref(surrounding_text);
     return;
   }
@@ -800,7 +815,6 @@ ibus_rime_engine_get_commit_surrounding_text(IBusRimeEngine *rime_engine,
       surrounding, MAX((glong)0, start_pos - 8), start_pos);
   *after_cursor = ibus_rime_text_slice_by_char_range(
       surrounding, end_pos, MIN(text_length, end_pos + 8));
-
   g_object_unref(surrounding_text);
 }
 
