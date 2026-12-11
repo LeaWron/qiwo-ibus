@@ -2,13 +2,13 @@ cmake_minimum_required(VERSION 3.10)
 project(qiwo-ibus)
 
 # 产品版本。原先是 2.0.0——那是上游 ibus-rime 的版本，跟着 fork 一路留了下来，
-# 而齐我的 Linux 端一次都没发布过。助手要拿本机已装版本跟 lin-v* 比对，读到
+# 而齐我的 Linux 端一次都没发布过。助手要拿本机已装版本跟 ibus-v* 比对，读到
 # 2.0.0 会得出「本地更新」，于是永远不提示升级。
 #
-# 各端版本独立递增（win-v* / mac-v* / android-v* / lin-v* 互不相干），
+# 各端版本独立递增（win-v* / mac-v* / android-v* / ibus-v* 互不相干），
 # 所以 Linux 从 0.1.0 起，而不是跟着 Windows 的 0.2.x。
 #
-# 发版时改这里，并打同版本的 tag：git tag lin-v0.1.0
+# 发版时改这里，并打同版本的 tag：git tag ibus-v0.1.10（历史 lin-v0.1.0 至 lin-v0.1.9 保持兼容）
 set(qiwo_ibus_version 0.1.9)
 
 option(BUILD_STATIC "Build Rime using static libraries" OFF)
@@ -360,7 +360,7 @@ install(FILES "${QIWO_RIME_FROST_DIR}/QIWO-CHANGES.md" DESTINATION "${QIWO_RIME_
 
 install(FILES ibus_rime.yaml DESTINATION "${QIWO_RIME_DATA_DIR}")
 
-# 已装版本的探测渠道。齐我助手要拿它跟分发仓的 lin-v* 比对，Windows 读注册表
+# 已装版本的探测渠道。齐我助手要拿它跟分发仓的 ibus-v* 比对，Windows 读注册表
 # 的 DisplayVersion、macOS 读 Info.plist 的 CFBundleVersion，Linux 此前没有
 # 对应的东西——助手源码里 installed_ime_version() 的 Linux 分支直接返回 None，
 # 注释写着「Linux 暂无版本探测渠道」。一个纯文本文件是这里最省事也最稳的形式。

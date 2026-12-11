@@ -4,14 +4,14 @@ Qiwo Input Method for Linux —— 基于 [RIME | 中州韵输入法引擎](http
 的 IBus 引擎，派生自 [rime/ibus-rime](https://github.com/rime/ibus-rime)。
 
 仓库：[LeaWron/qiwo-ibus](https://github.com/LeaWron/qiwo-ibus)。
-仓库名与 Linux IBus 前端对应；既有 `lin-v*` 发布标签与下载链接保持兼容。
+仓库名与 Linux IBus 前端对应；新版本使用 `ibus-v<版本>`，历史 `lin-v0.1.0` 至 `lin-v0.1.9` 的标签与下载链接继续有效。
 
 授权条款：GPLv3-or-later
 
 ## 安装
 
 从 [qiwo-releases](https://github.com/LeaWron/qiwo-releases/releases) 下载
-`lin-v*` 的 `qiwo-ibus-<版本>.tar.gz`：
+IBus 发布中的 `qiwo-ibus-<版本>.tar.gz`：
 
 ```sh
 tar -xzf qiwo-ibus-0.1.1.tar.gz
@@ -86,7 +86,7 @@ sudo cmake --install build
 
 ## 发布
 
-打 `lin-v<版本>` tag 触发 `release-ci`：构建 → 从 qiwo-releases 取最新
+打 `ibus-v<版本>` tag 触发 `release-ci`：构建 → 从 qiwo-releases 取最新
 `companion-v*` 的 deb 抽出助手一起打包 → 校验产物 → 发布到 qiwo-releases。
 
 **tag 版本必须与 `CMakeLists.txt` 里的 `qiwo_ibus_version` 一致**，

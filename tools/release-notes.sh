@@ -51,6 +51,11 @@ if [ -z "$prev" ] && [ "$TAG_REV" = "HEAD" ]; then
   prev="$(git tag -l "${prefix}v*" --sort=-v:refname | head -n 1)"
 fi
 
+# The first IBus-prefixed release continues the published Linux series.
+if [[ "$TAG" == ibus-v* && -z "$prev" ]] && git rev-parse -q --verify 'lin-v0.1.9^{commit}' >/dev/null; then
+  prev="lin-v0.1.9"
+fi
+
 if [ -n "$prev" ]; then
   range="${prev}..${TAG_REV}"
 else

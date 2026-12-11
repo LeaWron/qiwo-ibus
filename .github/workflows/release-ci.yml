@@ -1,12 +1,13 @@
 name: Release
 
 # tag 前缀带端名，与分发仓里的 win-v* / mac-v* / companion-v* 一致。
+# 历史 lin-v 标签仅供下载，手动选择旧标签不会发布。
 # 原先是裸 'v*'，既看不出是哪端，也会被别的用途的 v* tag 误触发。
 on:
   workflow_dispatch:
   push:
     tags:
-      - 'lin-v*'
+      - 'ibus-v*'
 
 permissions:
   contents: write
@@ -61,7 +62,7 @@ jobs:
       # AppImage 有 74MB（它把 webkit2gtk 整个打包进去了）。代价是主机要有
       # libwebkit2gtk-4.1，install-linux.sh 的依赖安装里已经加上。
       - name: Bundle pinned shared Qiwo Companion
-        if: startsWith(github.ref, 'refs/tags/lin-v')
+        if: startsWith(github.ref, 'refs/tags/ibus-v')
         run: |
           set -euo pipefail
           python3 tools/companion_release.py fetch --lock companion.lock.json --platform Linux --output /tmp/companion
@@ -72,10 +73,10 @@ jobs:
 
       - name: Package
         run: |
-          # tag 触发时用 tag 里的版本号（lin-v0.2.0 -> 0.2.0），
+          # tag 触发时用 tag 里的版本号（ibus-v0.2.0 -> 0.2.0），
           # 手动 dispatch 时才回退到 git describe
-          if [[ "${GITHUB_REF_NAME}" == lin-v* ]]; then
-            VERSION="${GITHUB_REF_NAME#lin-v}"
+          if [[ "${GITHUB_REF}" == refs/tags/ibus-v* ]]; then
+            VERSION="${GITHUB_REF_NAME#ibus-v}"
           else
             VERSION=$(git describe --always)
           fi
@@ -152,11 +153,11 @@ jobs:
           # 不是从 tag 注入的（configure 跑在版本解析之前）。对不上的话，用户点
           # 完「立即更新」装好了，助手再查还是说有新版本——死循环。原来这里写死
           # grep -qx "0.1.0"，挡不住这种不一致，只是把版本钉死在 0.1.0。
-          if [[ "${GITHUB_REF_NAME}" == lin-v* ]]; then
-            EXPECT="${GITHUB_REF_NAME#lin-v}"
+          if [[ "${GITHUB_REF}" == refs/tags/ibus-v* ]]; then
+            EXPECT="${GITHUB_REF_NAME#ibus-v}"
             ACTUAL=$(cat "${PKG_DIR}/usr/share/qiwo/VERSION")
             if [[ "${EXPECT}" != "${ACTUAL}" ]]; then
-              echo "tag lin-v${EXPECT} 与 CMakeLists.txt 的 qiwo_ibus_version ${ACTUAL} 不一致；先改 CMakeLists 再打 tag" >&2
+              echo "tag ibus-v${EXPECT} 与 CMakeLists.txt 的 qiwo_ibus_version ${ACTUAL} 不一致；先改 CMakeLists 再打 tag" >&2
               exit 1
             fi
           fi
@@ -185,7 +186,7 @@ jobs:
       # 发布说明从两个同前缀 tag 之间的提交生成，与 qiwo-win / qiwo-mac
       # 用的是逐字节相同的脚本。
       - name: Generate release notes
-        if: startsWith(github.ref, 'refs/tags/lin-v')
+        if: startsWith(github.ref, 'refs/tags/ibus-v')
         run: |
           bash tools/release-notes.sh "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}" > "${RUNNER_TEMP}/release-notes.md"
           echo '--- 生成的发布说明 ---'
@@ -195,7 +196,7 @@ jobs:
       # LeaWron/qiwo-ibus 自己仓、还是 draft——所以分发仓 qiwo-releases 里一直
       # 只有 win 和 android，没有 lin。改为与 win/mac 同样发到分发仓。
       - name: Publish to qiwo-releases
-        if: startsWith(github.ref, 'refs/tags/lin-v')
+        if: startsWith(github.ref, 'refs/tags/ibus-v')
         env:
           GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
         run: |
@@ -208,7 +209,7 @@ jobs:
 
       # 手动 dispatch（没有 tag）时仍然留个产物，方便自取
       - name: Upload artifact
-        if: "!startsWith(github.ref, 'refs/tags/lin-v')"
+        if: "!startsWith(github.ref, 'refs/tags/ibus-v')"
         uses: actions/upload-artifact@v7
         with:
           name: Qiwo-Linux-${{ github.sha }}
