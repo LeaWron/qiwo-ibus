@@ -95,9 +95,8 @@ jobs:
             install -Dm755 companion-bin/qiwo-companion               "${PKG_DIR}/usr/libexec/qiwo/qiwo-companion"
           fi
 
-          cat > ${PKG_DIR}/install.sh << 'INSTALL_EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
+          sed -n '1,/^# END QIWO BINARY INSTALLER HELPERS$/p' install-linux.sh > "${PKG_DIR}/install.sh"
+          cat >> ${PKG_DIR}/install.sh << 'INSTALL_EOF'
 
           PREFIX="${PREFIX:-/usr}"
           if [ "${PREFIX}" != /usr ]; then
@@ -120,7 +119,7 @@ jobs:
           # 正在运行，而 cp 默认原地截断目标文件——对正在执行的文件写入会返回
           # ETXTBSY（Text file busy），set -e 下整个安装就断在这。先 unlink 再写入
           # 新 inode 则没这个问题，已在跑的进程继续用旧 inode，重启后自然换新。
-          ${SUDO} cp -a --remove-destination "${SCRIPT_DIR}/usr/." "${PREFIX}/"
+          install_binary_data "$PREFIX" "$SCRIPT_DIR" "${1:-}" ${SUDO}
           if command -v ldconfig >/dev/null 2>&1; then
             ${SUDO} ldconfig || true
           fi

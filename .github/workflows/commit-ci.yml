@@ -68,16 +68,15 @@ jobs:
           mkdir -p "${PKG_DIR}"
           cp -a "${STAGE_DIR}/usr" "${PKG_DIR}/usr"
 
-          cat > ${PKG_DIR}/install.sh << 'INSTALL_EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
+          sed -n '1,/^# END QIWO BINARY INSTALLER HELPERS$/p' install-linux.sh > "${PKG_DIR}/install.sh"
+          cat >> ${PKG_DIR}/install.sh << 'INSTALL_EOF'
 
           PREFIX="${PREFIX:-/usr}"
           echo "==> 安装 Qiwo Input Method for Linux ..."
 
           SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
           sudo mkdir -p "${PREFIX}"
-          sudo cp -a "${SCRIPT_DIR}/usr/." "${PREFIX}/"
+          install_binary_data "$PREFIX" "$SCRIPT_DIR" "${1:-}" sudo
           if command -v ldconfig >/dev/null 2>&1; then
             sudo ldconfig || true
           fi
