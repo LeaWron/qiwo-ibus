@@ -1,5 +1,10 @@
 # 齐我输入法 · Linux（IBus）
 
+> **开源声明与上游说明**
+>
+> 本项目基于 [rime/ibus-rime](https://github.com/rime/ibus-rime) 二次开发，遵循上游的 [GNU GPL-3.0+](LICENSE)。
+> 在上游基础上，我们集成了齐我词库、WebDAV 跨端同步和伴侣端（齐我助手），并优化了 Linux 下的 IBus 安装流程。
+
 Qiwo Input Method for Linux —— 基于 [RIME | 中州韵输入法引擎](https://rime.im)
 的 IBus 引擎，派生自 [rime/ibus-rime](https://github.com/rime/ibus-rime)。
 
