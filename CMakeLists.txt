@@ -8,8 +8,8 @@ project(qiwo-ibus)
 # 各端版本独立递增（win-v* / mac-v* / android-v* / ibus-v* 互不相干），
 # 所以 Linux 从 0.1.0 起，而不是跟着 Windows 的 0.2.x。
 #
-# 发版时改这里，并打同版本的 tag：git tag ibus-v0.1.12（历史 lin-v0.1.0 至 lin-v0.1.9 保持兼容）
-set(qiwo_ibus_version 0.1.12)
+# 发版时改这里，并打同版本的 tag：git tag ibus-v0.1.13（历史 lin-v0.1.0 至 lin-v0.1.9 保持兼容）
+set(qiwo_ibus_version 0.1.13)
 
 option(BUILD_STATIC "Build Rime using static libraries" OFF)
 option(BUILD_TESTING "Build qiwo-ibus tests" ON)
